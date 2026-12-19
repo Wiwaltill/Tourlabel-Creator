@@ -39,6 +39,14 @@ function handlePost(PDO $db, Cases $cases, array $user, array $config, string $a
         case 'delete':
             $cases->delete($id, $version);
             respond(['message' => 'Case gelöscht.']);
+        case 'bulk_printed':
+        case 'bulk_unprinted':
+            $printed = $action === 'bulk_printed';
+            $updates = $cases->markPrinted(submittedList('cases'), $printed);
+            $count = count($updates);
+            $label = $count === 1 ? '1 Case' : "$count Cases";
+            $status = $printed ? 'gedruckt' : 'offen';
+            respond(['count' => $count, 'message' => "$label als $status markiert.", 'updates' => $updates]);
         case 'bulk_archive':
         case 'bulk_restore':
         case 'bulk_delete':

@@ -25,6 +25,19 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                         <input type="search" class="form-control" id="search" aria-label="Cases durchsuchen" placeholder="Case oder Inhalt suchen">
                         <select id="filter" class="form-select" aria-label="Kategorie filtern" hidden></select>
                     </div>
+                    <div class="list-filters d-flex flex-wrap gap-2 mt-2">
+                        <select id="sort" class="form-select form-select-sm" aria-label="Cases sortieren" title="Cases sortieren">
+                            <option value="oldest">Zuerst hinzugefügt</option>
+                            <option value="newest">Zuletzt hinzugefügt</option>
+                            <option value="name">Name A–Z</option>
+                            <option value="name-desc">Name Z–A</option>
+                        </select>
+                        <select id="print-filter" class="form-select form-select-sm" aria-label="Druckstatus filtern" title="Druckstatus filtern">
+                            <option value="">Alle Druckstatus</option>
+                            <option value="unprinted">Offen</option>
+                            <option value="printed">Gedruckt</option>
+                        </select>
+                    </div>
                     <div id="selection" class="d-flex flex-wrap gap-2 align-items-center justify-content-between small pt-3 pb-1">
                         <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="all"> Alle auswählen</label>
                         <span class="text-body-secondary" id="counter" role="status"></span>
@@ -36,14 +49,17 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk="restore"><?= icon('arrow-counterclockwise') ?> Wiederherstellen</button>
                                 <button type="button" class="btn btn-sm btn-outline-danger" data-bulk="delete"><?= icon('trash3') ?> Endgültig löschen</button>
                             <?php else: ?>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk="printed"><?= icon('printer') ?> Als gedruckt markieren</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk="unprinted"><?= icon('arrow-counterclockwise') ?> Als offen markieren</button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk="archive"><?= icon('archive') ?> Auswahl archivieren</button>
                             <?php endif ?>
                         </div>
                         <div class="small text-body-secondary mt-2" id="bulk-hidden" hidden></div>
                         <div class="small text-body-secondary mt-2" id="bulk-permissions" hidden>
-                            Du kannst nur eigene Cases verwalten.
+                            <?= $archived ? 'Du kannst nur eigene Cases wiederherstellen oder löschen.' : 'Du kannst nur eigene Cases archivieren.' ?>
                             <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="keep-own">Nur eigene in der Auswahl behalten</button>
                         </div>
+                        <div class="small text-body-secondary mt-2" id="bulk-readonly" hidden>Für den Druckstatus brauchst du Bearbeitungsrechte für die betroffenen Cases.</div>
                         <div class="small text-body-secondary mt-2" id="bulk-unsaved" hidden>Bitte speichere oder verwirf zuerst die Änderungen am markierten Case.</div>
                     </div>
                 </div>
@@ -65,7 +81,10 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
             <div class="card card-body">
                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
                     <h2 class="h5 mb-0" id="heading">Neues Case</h2>
-                    <div class="d-flex gap-2 align-items-center">
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <label class="form-check form-switch mb-0 small me-1" id="print-toggle" hidden>
+                            <input class="form-check-input" type="checkbox" role="switch" id="printed"> Gedruckt
+                        </label>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="single"><?= icon('file-earmark-pdf') ?> Einzel-PDF</button>
                         <div class="dropdown" id="menu" hidden>
                             <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-label="Weitere Aktionen" title="Weitere Aktionen"><?= icon('three-dots') ?></button>

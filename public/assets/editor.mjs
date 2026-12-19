@@ -3,15 +3,20 @@ import { setupItems, setItems, readItems } from './items.mjs';
 import { itemText, postForm } from './forms.mjs';
 import { categorySuggestions, suggestionKey } from './template-search.mjs';
 import { enableSuggestions } from './template-suggestions.mjs';
+import { caseList, bulkPlan } from './case-list.mjs';
 
 const byId = id => document.getElementById(id);
 const { cases, owner, logo, archive, selected, catalog } = JSON.parse(byId('library').textContent);
 const form = byId('case-form');
 const fields = form.elements;
 const checked = new Set();
+const sort = byId('sort');
+const printFilter = byId('print-filter');
+const printed = byId('printed');
+const sortKey = 'tourlabels.caseOrder.' + location.pathname.replace(/index\.php$/, '');
 const selectedCases = () => cases.filter(item => checked.has(item.id));
 const bulkButtons = document.querySelectorAll('[data-bulk]');
-const blank = { id: 0, version: 0, name: '', owner: '', category: '', items: [], can_edit: true };
+const blank = { id: 0, version: 0, name: '', owner: '', category: '', items: [], can_edit: true, printed: false };
 let current;
 let previous;
 let dirty = false;
@@ -43,6 +48,7 @@ function categoryOptions() {
 }
 
 function updateSelection() {
+    printed.disabled = busy || dirty || !current.can_edit;
     const count = visible.filter(item => checked.has(item.id)).length;
     byId('all').checked = count > 0 && count === visible.length;
     byId('all').indeterminate = count > 0 && count < visible.length;
@@ -54,21 +60,30 @@ function updateSelection() {
 
     byId('bulk-actions').hidden = !checked.size;
     if (!checked.size) return;
-    const locked = selectedCases().filter(item => !item.can_manage).length;
+    const selection = selectedCases();
+    const locked = selection.filter(item => !item.can_manage).length;
     const unsaved = dirty && checked.has(current.id);
     const hidden = checked.size - count;
-    feedback('bulk-hidden', hidden ? (hidden === 1 ? '1 markiertes Case ist' : hidden + ' markierte Cases sind') + ' durch den Filter ausgeblendet.' : '');
+    feedback('bulk-hidden', hiddenWarning(hidden));
     byId('bulk-permissions').hidden = !locked;
+    byId('bulk-readonly').hidden = archive || !selection.some(item => !item.can_edit);
     byId('keep-own').hidden = locked === checked.size;
     byId('bulk-unsaved').hidden = !unsaved;
-    for (const button of bulkButtons) button.disabled = busy || locked > 0 || unsaved;
+    for (const button of bulkButtons) {
+        const { items, allowed } = bulkPlan(button.dataset.bulk, selection);
+        button.hidden = !items.length;
+        button.disabled = busy || !allowed || unsaved;
+    }
+}
+
+function hiddenWarning(count) {
+    return count ? (count === 1 ? '1 markiertes Case ist' : count + ' markierte Cases sind') + ' durch den Filter ausgeblendet.' : '';
 }
 
 function renderList() {
-    const query = byId('search').value.toLocaleLowerCase('de').trim();
-    const category = byId('filter').value;
-    visible = cases.filter(item => (!category || suggestionKey(item.category) === category)
-        && [item.name, item.contents, item.owner || owner, item.category].join(' ').toLocaleLowerCase('de').includes(query));
+    visible = caseList(cases, sort.value, {
+        search: byId('search').value, category: byId('filter').value, status: printFilter.value, owner,
+    });
     byId('total').textContent = '(' + cases.length + ')';
     byId('empty').hidden = !!cases.length;
     byId('no-results').hidden = !!visible.length || !cases.length;
@@ -93,6 +108,9 @@ function renderList() {
         const count = item.items.length;
         const meta = [item.category, count + (count === 1 ? ' Position' : ' Positionen'), !item.can_edit && !archive ? 'Nur lesen' : ''];
         button.append(element('span', 'small text-body-secondary text-truncate', meta.filter(Boolean).join(' · ')));
+        button.append(item.printed
+            ? element('span', 'badge rounded-pill bg-success-subtle text-success-emphasis', 'Gedruckt')
+            : element('span', 'badge rounded-pill bg-body-secondary text-body-secondary', 'Offen'));
         button.addEventListener('click', () => openItem(item));
         const arrow = element('i', 'bi bi-chevron-right text-body-secondary small');
         arrow.setAttribute('aria-hidden', 'true');
@@ -123,7 +141,7 @@ function updatePreview() {
     const wasDirty = dirty;
     dirty = ['name', 'owner', 'category'].some(key => data[key] !== current[key])
         || JSON.stringify(data.items) !== JSON.stringify(current.items);
-    if (wasDirty !== dirty && checked.has(current.id)) updateSelection();
+    if (wasDirty !== dirty) updateSelection();
     byId('owner-text').textContent = '· ' + (data.owner.trim() || owner);
     byId('cancel').hidden = !dirty && (!!current.id || !previous);
     byId('save').disabled = busy || (!!current.id && !dirty);
@@ -149,6 +167,8 @@ function show(item, source = item) {
     form.querySelector('fieldset').disabled = !item.can_edit;
     byId('owner-options').open = !!source.owner;
     byId('save').hidden = !item.can_edit;
+    byId('print-toggle').hidden = !item.id;
+    printed.checked = item.printed;
     byId('menu').hidden = !item.id || (archive && !item.can_manage);
     if (!archive) {
         byId('archive').hidden = byId('share').hidden = !item.can_manage;
@@ -175,7 +195,7 @@ function openItem(item, source) {
 }
 
 function resetFilters() {
-    byId('search').value = byId('filter').value = '';
+    byId('search').value = byId('filter').value = printFilter.value = '';
     renderList();
 }
 
@@ -193,6 +213,12 @@ byId('duplicate')?.addEventListener('click', () => {
 byId('cancel').addEventListener('click', () => show(current.id ? current : previous || blank));
 byId('search').addEventListener('input', renderList);
 byId('filter').addEventListener('change', renderList);
+printFilter.addEventListener('change', renderList);
+sort.addEventListener('change', () => {
+    try { localStorage.setItem(sortKey, sort.value); } catch { /* Storage is optional. */ }
+    renderList();
+    byId('rows').scrollTop = 0;
+});
 byId('reset').addEventListener('click', resetFilters);
 byId('all').addEventListener('change', event => {
     for (const item of visible) {
@@ -224,7 +250,8 @@ function notifySuccess(message) {
 
 // Keep the shared cases array and any unrelated draft, including a new case.
 function removeFromList(ids) {
-    const next = visible.find(item => item.id > current.id && !ids.has(item.id))
+    const index = visible.findIndex(item => item.id === current.id);
+    const next = visible.find((item, i) => i > index && !ids.has(item.id))
         || visible.find(item => !ids.has(item.id));
     for (const id of ids) checked.delete(id);
     for (let i = cases.length - 1; i >= 0; i--) {
@@ -233,8 +260,8 @@ function removeFromList(ids) {
     if (previous && ids.has(previous.id)) previous = null;
     categoryOptions();
     if (ids.has(current.id)) {
-        if (!next) byId('search').value = byId('filter').value = '';
-        show(next || cases[0] || blank);
+        if (!next) resetFilters();
+        show(next || visible[0] || blank);
     } else {
         updatePreview();
         renderList();
@@ -259,7 +286,6 @@ async function save(action) {
             if (index >= 0) cases[index] = result.case;
             else cases.push(result.case);
             categoryOptions();
-            if (index < 0 || !visible.some(item => item.id === result.case.id) || current.category !== result.case.category) resetFilters();
             show(result.case);
             if (!visible.some(item => item.id === result.case.id)) resetFilters();
             const rows = byId('rows');
@@ -292,11 +318,54 @@ for (const [action, message] of Object.entries({
     });
 }
 
-// The confirmation lists the exact selection, including cases outside the current filter.
+function submitSelection(action, rows) {
+    const data = new FormData();
+    data.set('csrf', fields.namedItem('csrf').value);
+    data.set('action', 'bulk_' + action);
+    data.set('cases', JSON.stringify(rows));
+    return postForm(data);
+}
+
+function applyPrintUpdates(updates) {
+    // Keep references held by the editor and any unrelated unsaved draft intact.
+    const changes = new Map(updates.map(update => [update.id, update]));
+    for (const item of cases) {
+        if (changes.has(item.id)) Object.assign(item, changes.get(item.id));
+    }
+    fields.namedItem('version').value = current.version;
+    printed.checked = current.printed;
+    renderList();
+}
+
+printed.addEventListener('change', async () => {
+    if (busy || dirty || !current.id || !current.can_edit) return;
+    busy = true;
+    updateSelection();
+    form.querySelector('fieldset').disabled = true;
+    feedback('error');
+    try {
+        const result = await submitSelection(printed.checked ? 'printed' : 'unprinted', [
+            { id: current.id, version: current.version },
+        ]);
+        applyPrintUpdates(result.updates);
+        notifySuccess(result.message);
+    } catch (error) {
+        printed.checked = current.printed;
+        feedback('error', error.message);
+    } finally {
+        busy = false;
+        form.querySelector('fieldset').disabled = !current.can_edit;
+        updateSelection();
+    }
+});
+
+// The confirmation lists only cases that will change, including those outside the filter.
 const bulkDialog = byId('bulk-dialog');
 const bulkConfirm = byId('bulk-confirm');
 let pendingBulk;
 const bulkActions = {
+    printed: ['als gedruckt markieren', 'Bereits gedruckte Cases bleiben unverändert.'],
+    unprinted: ['als offen markieren', 'Bereits offene Cases bleiben unverändert.'],
     archive: ['archivieren', 'Im Archiv kannst du die Cases wiederherstellen oder endgültig löschen.'],
     restore: ['wiederherstellen', 'Die Cases werden wieder in der aktiven Case-Liste angezeigt.'],
     delete: ['endgültig löschen', 'Alle aufgeführten Cases und ihre Freigaben werden dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.'],
@@ -304,9 +373,9 @@ const bulkActions = {
 
 for (const button of bulkButtons) {
     button.addEventListener('click', () => {
-        const items = selectedCases();
-        if (busy || !items.length || items.some(item => !item.can_manage) || (dirty && checked.has(current.id))) return;
         const action = button.dataset.bulk;
+        const { items, allowed } = bulkPlan(action, caseList(selectedCases(), sort.value));
+        if (busy || !items.length || !allowed || (dirty && checked.has(current.id))) return;
         const [verb, explanation] = bulkActions[action];
         const label = items.length + (items.length === 1 ? ' Case ' : ' Cases ') + verb;
         const shown = new Set(visible.map(item => item.id));
@@ -314,7 +383,7 @@ for (const button of bulkButtons) {
         byId('bulk-title').textContent = label + '?';
         byId('bulk-explanation').textContent = explanation;
         byId('bulk-explanation').classList.toggle('text-danger', action === 'delete');
-        feedback('bulk-filter-warning', byId('bulk-hidden').textContent);
+        feedback('bulk-filter-warning', hiddenWarning(items.filter(item => !shown.has(item.id)).length));
         feedback('bulk-error');
         byId('bulk-cases').replaceChildren(...items.map(item => {
             const row = element('li', 'list-group-item px-0 text-break', item.name);
@@ -339,22 +408,24 @@ bulkDialog.addEventListener('hidden.bs.modal', () => {
 bulkConfirm.addEventListener('click', async () => {
     if (busy || !pendingBulk) return;
     const { action, rows } = pendingBulk;
-    const data = new FormData();
-    data.set('csrf', fields.namedItem('csrf').value);
-    data.set('action', 'bulk_' + action);
-    data.set('cases', JSON.stringify(rows));
     busy = true;
     bulkDialog.querySelectorAll('button').forEach(button => button.disabled = true);
     feedback('bulk-error');
     try {
-        const result = await postForm(data);
-        removeFromList(new Set(rows.map(row => row.id)));
+        const result = await submitSelection(action, rows);
+        if (action === 'printed' || action === 'unprinted') {
+            checked.clear();
+            applyPrintUpdates(result.updates);
+        } else {
+            removeFromList(new Set(rows.map(row => row.id)));
+        }
         notifySuccess(result.message);
     } catch (error) {
         feedback('bulk-error', error.message);
         return;
     } finally {
         busy = false;
+        updateSelection();
         bulkDialog.querySelectorAll('button').forEach(button => button.disabled = false);
         byId('save').disabled = !!current.id && !dirty;
     }
@@ -406,7 +477,7 @@ byId('single').addEventListener('click', () => {
     if (form.reportValidity()) printDialog([printable(draft())]);
 });
 byId('export').addEventListener('click', () => {
-    const items = checked.size ? selectedCases() : visible;
+    const items = checked.size ? caseList(selectedCases(), sort.value) : visible;
     if (dirty && !confirm('Der Sammelexport verwendet nur gespeicherte Cases. Trotzdem fortfahren?')) return;
     printDialog(items.map(printable));
 });
@@ -436,5 +507,9 @@ pdfForm.addEventListener('submit', async event => {
     }
 });
 
+try {
+    const savedOrder = localStorage.getItem(sortKey);
+    if ([...sort.options].some(option => option.value === savedOrder)) sort.value = savedOrder;
+} catch { /* Storage is optional. */ }
 categoryOptions();
-show(cases.find(item => item.id === selected) || cases[0] || blank);
+show(cases.find(item => item.id === selected) || caseList(cases, sort.value)[0] || blank);

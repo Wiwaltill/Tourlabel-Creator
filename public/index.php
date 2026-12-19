@@ -16,7 +16,7 @@ $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $action = $post ? value($_POST, 'action') : '';
 $json = in_array($action, [
     'save', 'archive', 'restore', 'delete', 'bulk_archive', 'bulk_restore', 'bulk_delete',
-    'import_pdf', 'save_template', 'delete_template',
+    'bulk_printed', 'bulk_unprinted', 'import_pdf', 'save_template', 'delete_template',
 ], true);
 
 if (!file_exists(DB_FILE)) {

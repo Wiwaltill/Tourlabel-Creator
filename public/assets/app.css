@@ -83,15 +83,17 @@ label > .form-control, label > .form-select, #category-field { margin-top: .3rem
 section, .card { scroll-margin-top: 5rem; }
 #filter { max-width: 40%; }
 #search:has(+ [hidden]) { border-radius: 0 var(--bs-border-radius) var(--bs-border-radius) 0; }
+.list-filters #sort { flex: 1 1 10.75rem; }
+.list-filters #print-filter { flex: 1 1 9.5rem; }
 #selection .form-check { min-height: auto; }
-#rows { overflow-y: auto; max-height: min(46rem, calc(100vh - 18rem)); position: relative; }
+#rows { overflow-y: auto; max-height: clamp(14rem, calc(100vh - 21rem), 46rem); position: relative; }
 .case-row { display: flex; gap: .85rem; align-items: center; padding: 0 1rem; }
 .case-row:hover { background: var(--bs-tertiary-bg); }
 .case-row.chosen { background: rgba(var(--brand-rgb), .085); box-shadow: inset 3px 0 var(--brand); }
 .open-case {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: .1rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .1rem .5rem;
     min-width: 0;
     flex: 1;
     text-align: left;
@@ -101,6 +103,8 @@ section, .card { scroll-margin-top: 5rem; }
     padding: .8rem 0;
 }
 .open-case:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.open-case .badge { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+#print-toggle .form-check-input:checked { background-color: var(--bs-success); border-color: var(--bs-success); }
 #preview { width: 100%; max-width: 510px; margin-inline: auto; }
 #preview svg { display: block; }
 #notice { position: fixed; right: 1rem; bottom: 1rem; z-index: 1060; box-shadow: var(--bs-box-shadow-sm); pointer-events: none; }
@@ -120,6 +124,7 @@ section, .card { scroll-margin-top: 5rem; }
     #search { font-size: 1rem; }
     #filter { max-width: 42%; }
     .open-case { padding: .6rem 0; }
+    .case-row > .bi-chevron-right { display: none; }
 }
 
 /* Positionen und Vorlagen */

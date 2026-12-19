@@ -21,6 +21,7 @@ final class Cases
                 category TEXT NOT NULL DEFAULT '',
                 contents TEXT NOT NULL DEFAULT '',
                 items TEXT,
+                printed INTEGER NOT NULL DEFAULT 0 CHECK (printed IN (0, 1)),
                 archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
                 version INTEGER NOT NULL DEFAULT 1,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -39,16 +40,22 @@ final class Cases
     public static function upgrade(PDO $db): void
     {
         // Existing records keep their original text and version until edited.
-        $hasItems = static fn() => in_array('items', $db->query('PRAGMA table_info(cases)')->fetchAll(PDO::FETCH_COLUMN, 1), true);
-        if ($hasItems()) {
-            return;
-        }
-        try {
-            $db->exec('ALTER TABLE cases ADD COLUMN items TEXT');
-        } catch (PDOException $error) {
-            // Another request may have completed the same migration after our check.
-            if (!$hasItems()) {
-                throw $error;
+        $columns = static fn() => $db->query('PRAGMA table_info(cases)')->fetchAll(PDO::FETCH_COLUMN, 1);
+        $existing = $columns();
+        foreach ([
+            'items' => 'TEXT',
+            'printed' => 'INTEGER NOT NULL DEFAULT 0 CHECK (printed IN (0, 1))',
+        ] as $name => $definition) {
+            if (in_array($name, $existing, true)) {
+                continue;
+            }
+            try {
+                $db->exec("ALTER TABLE cases ADD COLUMN $name $definition");
+            } catch (PDOException $error) {
+                // Another request may have completed the same migration after our check.
+                if (!in_array($name, $columns(), true)) {
+                    throw $error;
+                }
             }
         }
     }
@@ -69,7 +76,7 @@ final class Cases
 
     private static function asCase(array $row): array
     {
-        foreach (['archived', 'can_edit', 'can_manage'] as $key) {
+        foreach (['printed', 'archived', 'can_edit', 'can_manage'] as $key) {
             $row[$key] = (bool) $row[$key];
         }
         $row['items'] = isset($row['items'])
@@ -265,10 +272,41 @@ final class Cases
     /** @param list<array{id: int, version: int}> $selection */
     public function bulk(string $operation, array $selection): int
     {
+        $this->applySelection($selection, function (int $id, int $version) use ($operation): void {
+            match ($operation) {
+                'archive' => $this->archive($id, $version, true),
+                'restore' => $this->archive($id, $version, false),
+                'delete' => $this->delete($id, $version),
+                default => throw new DomainException('Unbekannte Aktion.'),
+            };
+        });
+        return count($selection);
+    }
+
+    /**
+     * @param list<array{id: int, version: int}> $selection
+     * @return list<array{id: int, version: int, printed: bool}>
+     */
+    public function markPrinted(array $selection, bool $printed): array
+    {
+        $updates = [];
+        $this->applySelection($selection, function (int $id, int $version) use ($printed, &$updates): void {
+            $this->change(
+                $id, $version, 'can_edit AND printed <> :printed',
+                'UPDATE cases SET printed = :printed, ' . self::TOUCH,
+                ['printed' => (int) $printed]
+            );
+            $updates[] = ['id' => $id, 'version' => $version + 1, 'printed' => $printed];
+        });
+        return $updates;
+    }
+
+    private function applySelection(array $selection, callable $apply): void
+    {
         if (!$selection || !array_is_list($selection)) {
             throw new DomainException('Bitte wähle mindestens ein Case aus.');
         }
-        $this->atomic(function () use ($operation, $selection): void {
+        $this->atomic(function () use ($apply, $selection): void {
             $seen = [];
             foreach ($selection as $index => $row) {
                 try {
@@ -281,20 +319,13 @@ final class Cases
                         throw new DomainException('Dieses Case steht mehrfach in der Auswahl.');
                     }
                     $seen[$id] = true;
-                    // Retain the single-case permission, status and version checks on every write.
-                    match ($operation) {
-                        'archive' => $this->archive($id, $version, true),
-                        'restore' => $this->archive($id, $version, false),
-                        'delete' => $this->delete($id, $version),
-                        default => throw new DomainException('Unbekannte Aktion.'),
-                    };
+                    $apply($id, $version);
                 } catch (DomainException $error) {
                     throw new DomainException('Keine Änderungen übernommen. Case ' . ($index + 1)
                         . ' der Auswahl. ' . $error->getMessage(), 0, $error);
                 }
             }
         });
-        return count($selection);
     }
 
     public function grants(int $id): array

@@ -80,6 +80,7 @@ def exercise_items(admin, crew, staff):
     result = json.loads(admin.request(action='import_pdf', cases=json.dumps(rows)))
     assert result['count'] == 2 and not crew.cases()
     first, second = staff.cases()
+    assert first['printed'] is False and second['printed'] is False
     assert first['items'] == rows[0]['items'] and second['items'] == rows[1]['items']
     assert second['owner'] == 'Gast' and admin.library()['owner'] == 'Demo'
 
@@ -104,14 +105,20 @@ def exercise_items(admin, crew, staff):
     assert staff.cases()[0]['contents'] == '- 1x Prüfgerät\n- 7x XLR 10 m'
 
 
-def exercise_bulk(admin, crew, staff):
-    def selection(rows):
-        return json.dumps([{'id': row['id'], 'version': row['version']} for row in rows])
+def selection(rows):
+    return json.dumps([{'id': row['id'], 'version': row['version']} for row in rows])
 
+
+def exercise_bulk(admin, crew, staff):
     def bulk(client, action, rows, status=200):
         result = json.loads(client.request(action=action, cases=selection(rows), status=status))
         if status == 200:
             assert result['count'] == len(rows) and result['message']
+            if action in ('bulk_printed', 'bulk_unprinted'):
+                assert result['updates'] == [
+                    {'id': row['id'], 'version': row['version'] + 1, 'printed': action == 'bulk_printed'}
+                    for row in rows
+                ]
         else:
             assert result['error']
 
@@ -126,6 +133,8 @@ def exercise_bulk(admin, crew, staff):
 
     # A permitted first change must be rolled back if the next case is off limits.
     admin.request(action='bulk_archive', cases=selection(pair), csrf='wrong', status=403)
+    admin.request(action='bulk_printed', cases=selection(pair), csrf='wrong', status=403)
+    bulk(crew, 'bulk_printed', pair[::-1], 422)
     bulk(staff, 'bulk_archive', pair, 422)
     bulk(crew, 'bulk_archive', pair[::-1], 422)
     bulk(admin, 'bulk_delete', pair, 422)
@@ -133,15 +142,31 @@ def exercise_bulk(admin, crew, staff):
     bulk(admin, 'bulk_archive', [first, first], 422)
     assert admin.cases() == active and admin.cases(archived=True) == history
 
+    # Editors can mark cases even without archive rights. A later edit invalidates the batch.
+    bulk(staff, 'bulk_printed', pair)
+    printed = admin.cases()[-2:]
+    assert all(row['printed'] is True for row in printed)
+    edited = json.loads(crew.request(action='save', id=second['id'], version=printed[1]['version'],
+                                     name='Koffer B2', items='[]'))['case']
+    assert edited['printed'] is True
+    bulk(admin, 'bulk_unprinted', printed, 422)
+    assert all(row['printed'] is True for row in admin.cases()[-2:])
+    bulk(crew, 'bulk_unprinted', [edited])
+    pair = admin.cases()[-2:]
+    assert pair[0]['printed'] is True and pair[1]['printed'] is False
+
     bulk(admin, 'bulk_archive', pair)
     archived = admin.cases(archived=True)
     assert admin.cases() == original and archived[:-2] == history
     for old, new in zip(pair, archived[-2:]):
         assert new['id'] == old['id'] and new['archived'] and new['version'] == old['version'] + 1
+        assert new['printed'] is old['printed']
+    bulk(admin, 'bulk_unprinted', [archived[-2]], 422)
     bulk(staff, 'bulk_restore', archived[-2:], 422)
     bulk(admin, 'bulk_restore', archived[-2:])
     restored = admin.cases()[-2:]
     assert [row['id'] for row in restored] == [row['id'] for row in pair]
+    assert restored[0]['printed'] is True and restored[1]['printed'] is False
     assert admin.cases(archived=True) == history
 
     bulk(admin, 'bulk_archive', restored)
@@ -165,6 +190,7 @@ def exercise(base):
     assert not admin.cases()
     form = {'action': 'save', 'name': 'Licht </script>', 'contents': '2x Bühnenfluter\n1x Kabel'}
     case = json.loads(admin.request(**form))['case']
+    assert case['printed'] is False
     assert admin.cases()[0]['contents'] == form['contents']
     assert html.escape(form['name']) in admin.request('index.php?page=share&case=1')
     admin.request('index.php?page=team', action='add_user', name='Crew',
@@ -176,6 +202,7 @@ def exercise(base):
     shared = crew.cases()[0]
     assert not shared['can_edit'] and not shared['can_manage']
     crew.request(status=422, id=shared['id'], version=shared['version'], **form)
+    crew.request(status=422, action='bulk_printed', cases=selection([shared]))
     admin.request(action='share', id=case['id'], version=shared['version'], **{'grants[2]': 'edit'})
     shared = crew.cases()[0]
     updated = json.loads(crew.request(id=shared['id'], version=shared['version'], **form))['case']

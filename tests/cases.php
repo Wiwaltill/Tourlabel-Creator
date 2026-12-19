@@ -36,11 +36,12 @@ $chris = new Cases($db, ['id' => 4, 'role' => 'admin']);
 $inactive = new Cases($db, ['id' => 5]);
 
 $id = $alex->save([
-    'id' => '0', 'version' => 20, 'creator_id' => 4, 'archived' => true,
+    'id' => '0', 'version' => 20, 'creator_id' => 4, 'archived' => true, 'printed' => true,
     'name' => '  Rack  ', 'category' => 'Ton', 'contents' => "- 2x Mikrofon\r\n- 4x Kabel",
 ]);
 $case = $alex->get($id);
 check($case['version'] === 1 && !$case['archived'] && $case['id'] === $id, 'initial case');
+check($case['printed'] === false, 'new cases always start unprinted');
 check($case['name'] === 'Rack' && $case['category'] === 'Ton' && $case['owner'] === '', 'printed fields');
 check($case['contents'] === "- 2x Mikrofon\n- 4x Kabel", 'line endings');
 check($case['items'] === [
@@ -117,6 +118,37 @@ $shared = $chris->save(['name' => 'Rack B']);
 $alex->share($owned, 1, [4 => 'view']);
 $chris->share($shared, 1, [3 => 'edit']);
 $selection = [['id' => $owned, 'version' => 2], ['id' => $shared, 'version' => 2]];
+
+// Printing needs edit access only. Selection errors must also roll back earlier changes.
+$db->beginTransaction();
+denied(fn() => $alex->markPrinted([], true));
+denied(fn() => $alex->markPrinted([$selection[0], $selection[0]], true));
+denied(fn() => $chris->markPrinted(array_reverse($selection), true)); // A is view-only.
+denied(fn() => $inactive->markPrinted($selection, true));
+denied(fn() => $admin->markPrinted([$selection[0], ['id' => $shared, 'version' => 1]], true));
+check(!$alex->get($owned)['printed'] && !$alex->get($shared)['printed'], 'print rollback');
+check($alex->markPrinted($selection, true) === [
+    ['id' => $owned, 'version' => 3, 'printed' => true],
+    ['id' => $shared, 'version' => 3, 'printed' => true],
+], 'mark own and editable cases together');
+$printed = $chris->get($owned);
+check($printed['printed'] === true && $printed['version'] === 3, 'print status visible to readers');
+denied(fn() => $chris->markPrinted([$printed], false));
+denied(fn() => $admin->markPrinted([$printed], true));
+denied(fn() => $admin->markPrinted($selection, false));
+$alex->save(['printed' => false, 'name' => 'Rack C'] + $printed);
+$alex->archive($owned, 4, true);
+check($alex->listing(true)[0]['printed'] === true, 'editing and archiving retain status');
+denied(fn() => $admin->markPrinted([['id' => $owned, 'version' => 5]], false));
+$alex->archive($owned, 5, false);
+check($admin->markPrinted([['id' => $owned, 'version' => 6]], false) === [
+    ['id' => $owned, 'version' => 7, 'printed' => false],
+], 'reopen a restored case');
+check($alex->get($owned)['printed'] === false && $alex->get($shared)['printed'] === true, 'reopen only selected');
+$alex->import([$printed]);
+check(array_column($alex->listing(), 'printed') === [false, true, false], 'imports start unprinted in insertion order');
+$db->rollBack();
+
 denied(fn() => $admin->bulk('unknown', $selection));
 denied(fn() => $admin->bulk('archive', []));
 denied(fn() => $admin->bulk('archive', [1 => $selection[0]]));
@@ -177,6 +209,7 @@ Cases::upgrade($legacy);
 $editor = new Cases($legacy, ['id' => 2]);
 $original = $editor->get(3);
 check($original['contents'] === $text && $original['version'] === 7 && $original['can_edit'], 'preserve legacy record');
+check($original['printed'] === false, 'legacy cases start unprinted');
 check($legacy->query('SELECT items FROM cases')->fetchColumn() === null, 'upgrade leaves legacy items untouched');
 check(array_column($original['items'], 'quantity') === [1, 2, null, null, null, null], 'parse quantities conservatively');
 check(array_column($original['items'], 'description') === [
@@ -215,5 +248,15 @@ denied(fn() => $editor->import([$entry, ['items' => [[]]] + $entry]));
 check(count($editor->listing()) === 1, 'reject incomplete import atomically');
 $editor->import([$entry, ['name' => 'Leer', 'items' => []]]);
 check(array_column($editor->listing(), 'items') === [[], $items, []], 'structured import order');
+
+// Upgrade a schema that already has structured items, but no print status.
+$previous = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$previous->exec("CREATE TABLE cases (items TEXT, version INTEGER); INSERT INTO cases VALUES ('[]', 8)");
+Cases::upgrade($previous);
+check($previous->query('SELECT items, version, printed FROM cases')->fetch(PDO::FETCH_NUM) === ['[]', 8, 0],
+    'upgrade adds just the missing print status');
+$previous->exec('UPDATE cases SET printed = 1');
+Cases::upgrade($previous);
+check($previous->query('SELECT printed FROM cases')->fetchColumn() === 1, 'repeated upgrade keeps print status');
 
 echo "Cases OK\n";
