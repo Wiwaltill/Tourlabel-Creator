@@ -1,4 +1,4 @@
-import { preview, createPdf } from './labels.mjs';
+import { preview, createPdf } from './labels.mjs?v=owner-profiles';
 import { setupItems, setItems, readItems } from './items.mjs';
 import { itemText, postForm } from './forms.mjs';
 import { categorySuggestions, suggestionKey } from './template-search.mjs';
@@ -6,7 +6,9 @@ import { enableSuggestions } from './template-suggestions.mjs';
 import { caseList, bulkPlan } from './case-list.mjs';
 
 const byId = id => document.getElementById(id);
-const { cases, owner, logo, archive, selected, catalog } = JSON.parse(byId('library').textContent);
+const { cases, owner, logo, archive, selected, catalog, profiles } = JSON.parse(byId('library').textContent);
+const profileById = new Map(profiles.map(profile => [profile.id, profile]));
+const ownerChoice = byId('owner-choice');
 const form = byId('case-form');
 const fields = form.elements;
 const checked = new Set();
@@ -16,7 +18,7 @@ const printed = byId('printed');
 const sortKey = 'tourlabels.caseOrder.' + location.pathname.replace(/index\.php$/, '');
 const selectedCases = () => cases.filter(item => checked.has(item.id));
 const bulkButtons = document.querySelectorAll('[data-bulk]');
-const blank = { id: 0, version: 0, name: '', owner: '', category: '', items: [], can_edit: true, printed: false };
+const blank = { id: 0, version: 0, name: '', owner: '', owner_profile_id: null, category: '', items: [], can_edit: true, printed: false };
 let current;
 let previous;
 let dirty = false;
@@ -106,7 +108,7 @@ function renderList() {
         button.setAttribute('aria-current', String(item.id === current.id));
         button.append(element('span', 'fw-semibold text-break', item.name));
         const count = item.items.length;
-        const meta = [item.category, count + (count === 1 ? ' Position' : ' Positionen'), !item.can_edit && !archive ? 'Nur lesen' : ''];
+        const meta = [item.owner, item.category, count + (count === 1 ? ' Position' : ' Positionen'), !item.can_edit && !archive ? 'Nur lesen' : ''];
         button.append(element('span', 'small text-body-secondary text-truncate', meta.filter(Boolean).join(' · ')));
         button.append(item.printed
             ? element('span', 'badge rounded-pill bg-success-subtle text-success-emphasis', 'Gedruckt')
@@ -121,11 +123,22 @@ function renderList() {
     updateSelection();
 }
 
+function ownerOptions() {
+    const group = byId('owner-profiles');
+    group.hidden = !profileById.size;
+    group.replaceChildren(...[...profileById.values()]
+        .sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }))
+        .map(profile => new Option(profile.name, profile.id)));
+}
+
 function draft() {
+    const profile = profileById.get(Number(ownerChoice.value));
     return {
         name: fields.namedItem('name').value,
         category: fields.namedItem('category').value,
-        owner: fields.namedItem('owner').value,
+        owner: profile?.name ?? (ownerChoice.value === 'manual' ? fields.namedItem('owner').value : ''),
+        owner_profile_id: profile?.id ?? null,
+        owner_profile_version: profile?.version ?? null,
         items: readItems(),
     };
 }
@@ -133,22 +146,28 @@ function draft() {
 function printable(item) {
     const contents = item.items.filter(position => position.description.trim())
         .map(position => '- ' + itemText(position)).join('\n');
-    return { name: item.name.trim(), owner: item.owner.trim() || owner, contents };
+    const profile = profileById.get(item.owner_profile_id);
+    return { name: item.name.trim(), owner: profile?.name ?? (item.owner.trim() || owner), logo: profile?.logo ?? logo, contents };
 }
 
 function updatePreview() {
     const data = draft();
     const wasDirty = dirty;
-    dirty = ['name', 'owner', 'category'].some(key => data[key] !== current[key])
+    dirty = ['name', 'owner', 'owner_profile_id', 'category'].some(key => data[key] !== current[key])
         || JSON.stringify(data.items) !== JSON.stringify(current.items);
     if (wasDirty !== dirty) updateSelection();
-    byId('owner-text').textContent = '· ' + (data.owner.trim() || owner);
+    const label = printable(data);
+    byId('manual-owner').hidden = ownerChoice.value !== 'manual';
+    const thumb = byId('owner-logo');
+    thumb.hidden = !label.logo;
+    if (label.logo && thumb.getAttribute('src') !== label.logo) thumb.src = label.logo;
+    if (byId('add-logo')) byId('add-logo').hidden = !!label.logo;
     byId('cancel').hidden = !dirty && (!!current.id || !previous);
     byId('save').disabled = busy || (!!current.id && !dirty);
     byId('status').textContent = dirty ? 'Nicht gespeichert' : current.id
         ? (archive ? 'Archiviert' : !current.can_edit ? 'Nur lesen' : 'Gespeichert') + ' · ' + current.creator_name : '';
     try {
-        preview(byId('preview'), printable(data), { logo });
+        preview(byId('preview'), label);
         feedback('print-warning');
         byId('single').disabled = !data.name.trim();
     } catch (error) {
@@ -162,10 +181,11 @@ function show(item, source = item) {
     if (item.id) previous = item;
     byId('editor').hidden = archive && !item.id;
     byId('heading').textContent = !item.id ? 'Neues Case' : item.can_edit ? 'Case bearbeiten' : 'Case ansehen';
-    for (const key of ['id','version','name','owner','category']) fields.namedItem(key).value = source[key];
+    for (const key of ['id','version','name','category']) fields.namedItem(key).value = source[key];
+    ownerChoice.value = source.owner_profile_id ?? (source.owner ? 'manual' : '');
+    fields.namedItem('owner').value = source.owner_profile_id ? '' : source.owner;
     setItems(source.items, item.can_edit);
     form.querySelector('fieldset').disabled = !item.can_edit;
-    byId('owner-options').open = !!source.owner;
     byId('save').hidden = !item.can_edit;
     byId('print-toggle').hidden = !item.id;
     printed.checked = item.printed;
@@ -241,6 +261,44 @@ form.addEventListener('input', updatePreview);
 enableSuggestions(byId('category-field'), () => categories, updatePreview, { category: true });
 setupItems(catalog, updatePreview, cases);
 
+// Creating a profile saves the shared name/logo pair, leaving the case as a draft.
+const ownerDialog = byId('owner-dialog');
+if (ownerDialog) {
+    const ownerForm = byId('owner-form');
+    const submit = ownerForm.querySelector('button[type=submit]');
+    ownerDialog.addEventListener('shown.bs.modal', () => ownerForm.elements.namedItem('name').focus());
+    ownerDialog.addEventListener('hide.bs.modal', event => {
+        if (busy) event.preventDefault();
+    });
+    ownerDialog.addEventListener('hidden.bs.modal', () => {
+        ownerForm.reset();
+        feedback('owner-error');
+    });
+    ownerForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy || submit.disabled) return;
+        const data = new FormData(ownerForm);
+        busy = true;
+        for (const control of ownerForm.elements) control.disabled = true;
+        feedback('owner-error');
+        try {
+            const { profile } = await postForm(data);
+            profileById.set(profile.id, profile);
+            ownerOptions();
+            ownerChoice.value = profile.id;
+        } catch (error) {
+            feedback('owner-error', error.message);
+            return;
+        } finally {
+            busy = false;
+            for (const control of ownerForm.elements) control.disabled = false;
+        }
+        updatePreview();
+        bootstrap.Modal.getInstance(ownerDialog).hide();
+        notifySuccess('Profil angelegt und ausgewählt. Speichere das Case, um die Auswahl zu übernehmen.');
+    });
+}
+
 let timer;
 function notifySuccess(message) {
     feedback('notice', message);
@@ -272,7 +330,13 @@ async function save(action) {
     if (busy) return;
     const data = new FormData(form);
     data.set('action', action);
-    if (action === 'save') data.set('items', JSON.stringify(readItems()));
+    if (action === 'save') {
+        const item = draft();
+        data.set('items', JSON.stringify(item.items));
+        data.set('owner', item.owner);
+        data.set('owner_profile_id', item.owner_profile_id ?? '');
+        data.set('owner_profile_version', item.owner_profile_version ?? '');
+    }
     busy = true;
     updateSelection();
     form.querySelector('fieldset').disabled = true;
@@ -436,8 +500,11 @@ bulkConfirm.addEventListener('click', async () => {
 const pdfForm = byId('pdf-form');
 const pdfItems = byId('export-items');
 const reserve = byId('reserve');
+const reserveOwner = byId('reserve-owner');
+let reserveLabels = [];
 const bottom = () => byId('position').value === 'bottom';
 function tally() {
+    byId('reserve-options').hidden = !reserve.checked || reserveLabels.length < 2;
     const count = [...pdfItems.querySelectorAll('input')].reduce((n, input) => n + Number(input.value), Number(reserve.checked));
     const pages = Math.ceil((count + Number(bottom())) / 2);
     byId('pages').textContent = count + (count === 1 ? ' Label' : ' Labels') + ' · ' + pages + (pages === 1 ? ' A4-Seite' : ' A4-Seiten');
@@ -446,6 +513,11 @@ function printDialog(items) {
     pdfItems.replaceChildren();
     feedback('pdf-error');
     reserve.checked = false;
+    reserveLabels = [...new Map(items.map(({ owner, logo }) => [
+        JSON.stringify([owner, logo]), { name: '', owner, logo, contents: '' },
+    ])).values()];
+    reserveOwner.replaceChildren(...reserveLabels.map((label, index) =>
+        new Option(label.owner + (label.logo === logo ? ' · Standardlogo' : ''), index)));
     for (const item of items) {
         const row = element('div', 'd-flex align-items-center gap-2 py-1');
         row.labelData = item;
@@ -467,7 +539,9 @@ function printDialog(items) {
         const copies = element('input', 'form-control form-control-sm copies');
         Object.assign(copies, { type: 'number', min: '1', max: '99', value: '1', required: true });
         copies.setAttribute('aria-label', 'Exemplare für ' + item.name);
-        row.append(element('span', 'me-auto text-break', item.name), copies);
+        const title = element('span', 'me-auto text-break', item.name);
+        title.append(element('small', 'd-block text-body-secondary', item.owner));
+        row.append(title, copies);
         pdfItems.append(row);
     }
     tally();
@@ -495,8 +569,8 @@ pdfForm.addEventListener('submit', async event => {
             if (amount + labels.length > 1000) throw new Error('Bitte verteile mehr als 1000 Labels auf mehrere PDFs.');
             for (let n = 0; n < amount; n++) labels.push(row.labelData);
         }
-        if (reserve.checked) labels.push({ name: '', owner, contents: '' });
-        const pdf = await createPdf(labels, { logo, cutline: byId('cut').checked, startBottom: bottom() });
+        if (reserve.checked) labels.push(reserveLabels[reserveOwner.selectedIndex]);
+        const pdf = await createPdf(labels, { cutline: byId('cut').checked, startBottom: bottom() });
         const name = labels.length === 1 ? 'Tourlabel-' + labels[0].name.replace(/[^\p{L}\p{N}._-]+/gu, '-') : 'Tourlabels';
         pdf.save(name + '.pdf');
         bootstrap.Modal.getInstance(byId('export-dialog')).hide();
@@ -511,5 +585,6 @@ try {
     const savedOrder = localStorage.getItem(sortKey);
     if ([...sort.options].some(option => option.value === savedOrder)) sort.value = savedOrder;
 } catch { /* Storage is optional. */ }
+ownerOptions();
 categoryOptions();
 show(cases.find(item => item.id === selected) || caseList(cases, sort.value)[0] || blank);

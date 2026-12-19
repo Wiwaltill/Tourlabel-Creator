@@ -120,7 +120,7 @@ function svg(tag, attributes) {
 
 let previewFont;
 
-export function preview(container, label, { logo = '', cutline = true, startBottom = false } = {}) {
+export function preview(container, label, { logo: defaultLogo = '', cutline = true, startBottom = false } = {}) {
     container.replaceChildren();
     previewFont ??= documentWithFont().getFont().metadata;
     const ink = '#231f20';
@@ -137,9 +137,21 @@ export function preview(container, label, { logo = '', cutline = true, startBott
     for (const { x1, y1, x2, y2, width } of rules) {
         view.append(svg('line', { x1, y1, x2, y2, stroke: ink, 'stroke-width': width }));
     }
-    if (logo) view.append(svg('image', {
-        ...logoBox, y: logoTop(startBottom), href: logoUrl(logo), preserveAspectRatio: 'xMidYMid meet',
-    }));
+    const logo = label.logo ?? defaultLogo;
+    if (logo) {
+        const image = svg('image', {
+            ...logoBox, y: logoTop(startBottom), href: logoUrl(logo), preserveAspectRatio: 'xMidYMid meet',
+        });
+        image.addEventListener('error', () => {
+            const warning = svg('text', {
+                x: logoBox.x + logoBox.width / 2, y: logoTop(startBottom) + logoBox.height / 2,
+                'text-anchor': 'middle', 'font-size': 12, fill: '#ae1d2b',
+            });
+            warning.textContent = 'Logo nicht verfügbar';
+            image.replaceWith(warning);
+        }, { once: true });
+        view.append(image);
+    }
     for (const { value, x, y, size, width } of layout(label, previewFont, startBottom)) {
         const line = svg('text', {
             x, y, 'font-size': size, 'xml:space': 'preserve',
@@ -151,9 +163,9 @@ export function preview(container, label, { logo = '', cutline = true, startBott
     container.append(view);
 }
 
-async function loadLogo(source) {
+async function loadLogo(url, owner) {
     const image = new Image();
-    image.src = logoUrl(source);
+    image.src = url;
     try {
         await image.decode();
         const width = image.naturalWidth;
@@ -169,7 +181,8 @@ async function loadLogo(source) {
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         return { data: canvas.toDataURL('image/png'), width: width * ratio, height: height * ratio };
     } catch {
-        throw new Error('Das Firmenlogo konnte nicht geladen werden. Bitte prüfe die Logo-Einstellungen.');
+        const target = owner ? ' für „' + owner + '“' : '';
+        throw new Error('Das Firmenlogo' + target + ' konnte nicht geladen werden. Bitte lade die Seite neu und prüfe die Logo-Einstellungen.');
     }
 }
 
@@ -190,13 +203,13 @@ function outlinePdf(doc, { x, y, width, height, rx, ry }, dy, weight) {
         .close().stroke();
 }
 
-export async function createPdf(labels, { logo = '', cutline = true, startBottom = false } = {}) {
+export async function createPdf(labels, { logo: defaultLogo = '', cutline = true, startBottom = false } = {}) {
     if (!labels.length) throw new Error('Bitte wähle mindestens ein Label aus.');
     const doc = documentWithFont();
     doc.setProperties({ title: 'Tourlabels', creator: 'Tourlabel Creator' });
     const start = startBottom ? 1 : 0;
     const text = labels.map((label, index) => layout(label, doc.getFont().metadata, (index + start) % 2));
-    const image = logo ? await loadLogo(logo) : null;
+    const images = new Map();
     for (const [index, lines] of text.entries()) {
         const slot = index + start;
         if (index && slot % 2 === 0) doc.addPage();
@@ -210,10 +223,19 @@ export async function createPdf(labels, { logo = '', cutline = true, startBottom
         for (const rule of rules) {
             doc.setLineWidth(rule.width).line(rule.x1, rule.y1 + dy, rule.x2, rule.y2 + dy);
         }
-        if (image) {
+        const label = labels[index];
+        const logo = label.logo ?? defaultLogo;
+        if (logo) {
+            const url = logoUrl(logo);
+            if (!images.has(url)) {
+                // jsPDF reuses the first image for an alias, even across pages.
+                const image = await loadLogo(url, label.owner);
+                images.set(url, { ...image, alias: 'logo' + images.size });
+            }
+            const image = images.get(url);
             const x = logoBox.x + (logoBox.width - image.width) / 2;
             const y = logoTop(dy) + (logoBox.height - image.height) / 2;
-            doc.addImage(image.data, 'PNG', x, y + dy, image.width, image.height, 'logo', 'FAST');
+            doc.addImage(image.data, 'PNG', x, y + dy, image.width, image.height, image.alias, 'FAST');
         }
         doc.setTextColor('0', '0', '0', '1');
         for (const { value, x, y, size } of lines) doc.setFontSize(size).text(value, x, y + dy);

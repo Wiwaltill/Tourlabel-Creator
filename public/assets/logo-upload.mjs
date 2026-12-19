@@ -25,7 +25,7 @@ export async function prepareLogo(file, maxBytes) {
 
 function setupLogoUpload(form) {
     const maxBytes = Number(form.dataset.logoLimit);
-    const save = form.querySelector('button');
+    const save = form.querySelector('button[type=submit], button:not([type])');
     const pending = new Set();
     form.addEventListener('submit', event => {
         if (pending.size) event.preventDefault();
@@ -34,6 +34,11 @@ function setupLogoUpload(form) {
     for (const input of form.querySelectorAll('input[type=file]')) {
         const status = input.closest('div').querySelector('[data-logo-status]');
         let prepared;
+        form.addEventListener('reset', () => {
+            prepared = null;
+            input.setCustomValidity('');
+            status.hidden = true;
+        });
         form.addEventListener('formdata', ({ formData }) => {
             if (prepared && prepared.file === input.files[0]) {
                 const { blob } = prepared;
@@ -75,5 +80,6 @@ function setupLogoUpload(form) {
     }
 }
 
-const form = globalThis.document?.querySelector('form[data-logo-limit]');
-if (form && typeof createImageBitmap === 'function') setupLogoUpload(form);
+if (typeof createImageBitmap === 'function') {
+    globalThis.document?.querySelectorAll('form[data-logo-limit]').forEach(setupLogoUpload);
+}

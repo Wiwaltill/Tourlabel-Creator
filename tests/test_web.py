@@ -26,10 +26,21 @@ class Client:
         self.opener = build_opener(HTTPCookieProcessor(CookieJar()))
         self.csrf = ''
 
-    def request(self, route='', status=200, **values):
-        data = urlencode({'csrf': self.csrf, **values}).encode() if values else None
+    def request(self, route='', status=200, upload=None, **values):
+        fields = {'csrf': self.csrf, **values}
+        request = Request(self.base + route)
+        if upload:
+            field, image = upload
+            parts = [f'Content-Disposition: form-data; name="{key}"\r\n\r\n{value}'.encode()
+                     for key, value in fields.items()]
+            parts.append(f'Content-Disposition: form-data; name="{field}"; filename="test.png"\r\n'
+                         'Content-Type: image/png\r\n\r\n'.encode() + image)
+            request.data = b'--logo-test\r\n' + b'\r\n--logo-test\r\n'.join(parts) + b'\r\n--logo-test--\r\n'
+            request.add_header('Content-Type', 'multipart/form-data; boundary=logo-test')
+        elif values:
+            request.data = urlencode(fields).encode()
         try:
-            response = self.opener.open(self.base + route, data, timeout=5)
+            response = self.opener.open(request, timeout=5)
         except HTTPError as exc:
             response = exc
         with response:
@@ -48,6 +59,10 @@ class Client:
     def cases(self, archived=False):
         return self.library(archived)['cases']
 
+    def check_png(self, route, image):
+        with self.opener.open(self.base + route, timeout=5) as response:
+            assert response.headers['Content-Type'] == 'image/png' and response.read() == image
+
 
 def png(width, height):
     # A complete one-bit grayscale PNG keeps even the 40 MP boundary fixture small.
@@ -64,22 +79,12 @@ def exercise_logos(admin):
                   theme='system')
 
     def upload(field, image, owner):
-        fields = dict(design, csrf=admin.csrf, print_owner=owner)
-        parts = [f'Content-Disposition: form-data; name="{key}"\r\n\r\n{value}'.encode()
-                 for key, value in fields.items()]
-        parts.append(f'Content-Disposition: form-data; name="{field}"; filename="test.png"\r\n'
-                     'Content-Type: image/png\r\n\r\n'.encode() + image)
-        body = b'--logo-test\r\n' + b'\r\n--logo-test\r\n'.join(parts) + b'\r\n--logo-test--\r\n'
-        request = Request(admin.base + 'index.php?page=system', body,
-                          {'Content-Type': 'multipart/form-data; boundary=logo-test'})
-        with admin.opener.open(request, timeout=5) as response:
-            return response.read().decode()
+        return admin.request('index.php?page=system', upload=(field, image), print_owner=owner, **design)
 
     def check_logo(key, image, owner):
         library = admin.library()
         assert library['owner'] == owner and library['logo'].endswith('&key=' + key)
-        with admin.opener.open(admin.base + library['logo'], timeout=5) as response:
-            assert response.headers['Content-Type'] == 'image/png' and response.read() == image
+        admin.check_png(library['logo'], image)
 
     local, override = png(8000, 5000), png(7330, 4121)
     assert 'alert-success' in upload('local', local, 'Firma')
@@ -93,6 +98,76 @@ def exercise_logos(admin):
         check_logo('print', override, 'Druck')
     admin.request('index.php?page=system', remove_print=1, **design)
     check_logo('local', local, 'Demo')
+
+
+def exercise_owner_profiles(admin, crew, staff):
+    system = 'index.php?page=system'
+    original = admin.library()
+    image = png(40, 20)
+    create = dict(action='save_owner_profile', name='Tour Süd')
+    for member in (crew, staff):
+        member.request(system, status=403, upload=('logo', image), **create)
+        member.request(action='create_owner_profile', name='Privat', upload=('logo', image), status=422)
+    assert 'alert-danger' in admin.request(system, **create)
+    assert not admin.library()['profiles']
+    assert 'alert-success' in admin.request(system, upload=('logo', image), **create)
+    profile, = crew.library()['profiles']
+    assert profile['name'] == create['name'] and profile['logo'] != original['logo']
+    Client(admin.base).request(profile['logo'], status=404)
+    staff.check_png(profile['logo'], image)
+
+    # The server resolves the selected name. A manual field never overrides a profile.
+    linked = dict(action='save', items='[]', owner_profile_id=profile['id'],
+                  owner_profile_version=profile['version'])
+    first = json.loads(crew.request(name='Pult', owner='Ignorieren', **linked))['case']
+    second = json.loads(crew.request(name='Rack', **linked))['case']
+    assert first['owner'] == profile['name'] and first['owner_profile_id'] == profile['id']
+    crew.request(action='archive', id=second['id'], version=second['version'])
+    archived = crew.cases(archived=True)[-1]
+    edit = dict(action='save_owner_profile', id=profile['id'], version=profile['version'])
+    replacement = png(80, 20)
+    assert 'alert-success' in admin.request(system, upload=('logo', replacement), name='Kunde', **edit)
+    assert 'alert-danger' in admin.request(system, name='Veraltet', **edit)
+    crew.request(status=422, name='Veraltetes Profil', **linked)
+    updated, = crew.library()['profiles']
+    crew.check_png(updated['logo'], replacement)
+    crew.request(profile['logo'], status=404)
+    active = crew.cases()[-1]
+    history = crew.cases(archived=True)[-1]
+    for old, new in ((first, active), (archived, history)):
+        assert old['id'] == new['id'] and new['version'] > old['version']
+        assert new['owner'] == 'Kunde' and new['owner_profile_version'] == updated['version']
+
+    # Even a single archived reference must prevent removal.
+    def detach(row, owner):
+        result = json.loads(crew.request(action='save', id=row['id'], version=row['version'], items='[]',
+                                         name=row['name'], owner_profile_id='', owner=owner))['case']
+        assert result['owner_profile_id'] is None and result['owner'] == owner
+
+    detach(active, 'Manuell')
+    delete = dict(action='delete_owner_profile', id=updated['id'], version=updated['version'])
+    assert 'alert-danger' in admin.request(system, **delete)
+    crew.check_png(updated['logo'], replacement)
+    crew.request(action='restore', id=history['id'], version=history['version'])
+    detach(crew.cases()[-1], '')
+    staff.request(system, status=403, **delete)
+    assert 'alert-success' in admin.request(system, **delete)
+    admin.request(updated['logo'], status=404)
+    after = admin.library()
+    assert not after['profiles'] and after['owner'] == original['owner'] and after['logo'] == original['logo']
+    assert after['cases'][:-2] == original['cases']
+
+    # Creating a profile from the case editor must leave the case draft alone.
+    inline = dict(action='create_owner_profile', name='Tour Nord', upload=('logo', image))
+    added = json.loads(admin.request(**inline))['profile']
+    assert added['id'] != profile['id'] and crew.library()['profiles'] == [added]
+    admin.request(status=422, **inline)
+    assert admin.cases() == after['cases']
+    assert 'alert-success' in admin.request(system, action='save_owner_profile', id=added['id'],
+                                            version=added['version'], name='Tour Nord II')
+    renamed, = staff.library()['profiles']
+    assert renamed['name'] == 'Tour Nord II'
+    staff.check_png(renamed['logo'], image)
 
 
 def exercise_items(admin, crew, staff):
@@ -267,6 +342,7 @@ def exercise(base):
     exercise_items(admin, crew, staff)
     exercise_bulk(admin, crew, staff)
     exercise_logos(admin)
+    exercise_owner_profiles(admin, crew, staff)
     assert 'Anmelden' in admin.request(action='logout')
     assert 'id="library"' not in admin.request()
 

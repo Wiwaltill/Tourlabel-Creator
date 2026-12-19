@@ -119,6 +119,52 @@ $alex->share($owned, 1, [4 => 'view']);
 $chris->share($shared, 1, [3 => 'edit']);
 $selection = [['id' => $owned, 'version' => 2], ['id' => $shared, 'version' => 2]];
 
+// Owner profiles change the printed identity only. Existing edit grants still apply.
+$db->beginTransaction();
+$db->exec("INSERT INTO owner_profiles(name, logo) VALUES ('Gast', X'01'), ('Tour', X'02')");
+$profile = ['owner_profile_id' => '1', 'owner_profile_version' => '1'];
+$new = ['name' => 'Tourcase', 'owner' => 'Falscher Name', 'items' => []];
+$tour = $alex->save($profile + $new);
+$linked = $alex->get($tour);
+check($linked['owner'] === 'Gast' && $linked['owner_profile_id'] === 1 && $linked['owner_profile_version'] === 1,
+    'resolve profile name and version');
+check($linked['creator_id'] === 3 && !isset($linked['logo']), 'profile does not replace creator or include image');
+denied(fn() => $inactive->save($profile + $new));
+denied(fn() => $chris->save($profile + $chris->get($owned))); // Read-only grant.
+denied(fn() => $alex->save(['id' => $tour, 'version' => 1] + $new)); // Outdated editor.
+foreach ([['owner_profile_id' => '1'], ['owner_profile_id' => 0], ['owner_profile_id' => []],
+          ['owner_profile_id' => 99, 'owner_profile_version' => 1], ['owner_profile_id' => 1, 'owner_profile_version' => 2]] as $bad) {
+    denied(fn() => $alex->save($bad + $new));
+}
+$db->exec("UPDATE owner_profiles SET name = 'Gast GmbH', version = 2 WHERE id = 1");
+denied(fn() => $alex->save($linked));
+denied(fn() => $alex->save($profile + $alex->get($shared)));
+check($alex->get($tour)['version'] === 1 && $alex->get($shared)['version'] === 2, 'reject stale profile atomically');
+$current = $alex->get($tour);
+check($current['owner'] === 'Gast GmbH' && $current['owner_profile_version'] === 2, 'current name and logo version');
+$alex->save(['owner_profile_id' => 2, 'owner_profile_version' => 1] + $current);
+$alex->archive($tour, 2, true);
+check($alex->listing(true)[0]['owner'] === 'Tour', 'profile switch survives archiving');
+try {
+    $db->exec('DELETE FROM owner_profiles WHERE id = 2');
+    throw new RuntimeException('Used profile removed');
+} catch (PDOException $error) {
+    check($error->getCode() === '23000', 'foreign key protects archived profile');
+}
+$alex->archive($tour, 3, false);
+$alex->save(['owner_profile_id' => '', 'owner' => 'Manuell'] + $alex->get($tour));
+$manual = $alex->get($tour);
+check($manual['owner'] === 'Manuell' && $manual['owner_profile_id'] === null && $manual['owner_profile_version'] === null,
+    'switch to manual owner');
+$alex->save(['owner_profile_id' => 1, 'owner_profile_version' => 2] + $alex->get($shared));
+check($chris->get($shared)['owner'] === 'Gast GmbH', 'edit grant can link a profile');
+$alex->save(['owner_profile_id' => null, 'owner' => ''] + $alex->get($shared));
+check($alex->get($shared)['owner'] === '' && $alex->get($shared)['owner_profile_id'] === null, 'restore default');
+$alex->import([['owner' => 'Import'] + $current]);
+$imported = $alex->get((int) $db->lastInsertId());
+check($imported['owner'] === 'Import' && $imported['owner_profile_id'] === null, 'imports never link profiles');
+$db->rollBack();
+
 // Printing needs edit access only. Selection errors must also roll back earlier changes.
 $db->beginTransaction();
 denied(fn() => $alex->markPrinted([], true));
@@ -203,12 +249,14 @@ $legacy->exec(<<<'SQL'
     INSERT INTO case_grants VALUES(3, 2, 'edit');
     SQL);
 $text = "- 1x Kabel\r\n• 2 × Mikrofon\n– 50cm Spule\n\n4x4 Matrix\n-10 dB\n- 10000x Länge";
-$legacy->prepare("INSERT INTO cases(id,creator_id,name,contents,version) VALUES(3,1,'Box',?,7)")->execute([$text]);
+$legacy->prepare("INSERT INTO cases(id,creator_id,name,owner,contents,version) VALUES(3,1,'Box','Bestand',?,7)")->execute([$text]);
 Cases::upgrade($legacy);
 Cases::upgrade($legacy);
 $editor = new Cases($legacy, ['id' => 2]);
 $original = $editor->get(3);
 check($original['contents'] === $text && $original['version'] === 7 && $original['can_edit'], 'preserve legacy record');
+check($original['owner'] === 'Bestand' && $original['owner_profile_id'] === null && $original['owner_profile_version'] === null,
+    'legacy owner remains manual');
 check($original['printed'] === false, 'legacy cases start unprinted');
 check($legacy->query('SELECT items FROM cases')->fetchColumn() === null, 'upgrade leaves legacy items untouched');
 check(array_column($original['items'], 'quantity') === [1, 2, null, null, null, null], 'parse quantities conservatively');

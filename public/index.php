@@ -8,6 +8,7 @@ require_once __DIR__ . '/../app/layout.php';
 require_once __DIR__ . '/../app/admin.php';
 require_once __DIR__ . '/../app/editor.php';
 require_once __DIR__ . '/../app/catalog.php';
+require_once __DIR__ . '/../app/owners.php';
 require_once __DIR__ . '/../app/import.php';
 
 startWeb();
@@ -16,7 +17,7 @@ $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $action = $post ? value($_POST, 'action') : '';
 $json = in_array($action, [
     'save', 'archive', 'restore', 'delete', 'bulk_archive', 'bulk_restore', 'bulk_delete',
-    'bulk_printed', 'bulk_unprinted', 'import_pdf', 'save_template', 'delete_template',
+    'bulk_printed', 'bulk_unprinted', 'import_pdf', 'save_template', 'delete_template', 'create_owner_profile',
 ], true);
 
 if (!file_exists(DB_FILE)) {
@@ -112,7 +113,8 @@ try {
         'profile' => profileView($user, $config),
         'share' => sharingView($db, $case, $grants),
         'import' => importView($db, $brand),
-        default => editorView($cases->listing($page === 'archive'), $brand, $page === 'archive', $user['role'] === 'admin', itemCatalog($db)),
+        default => editorView($cases->listing($page === 'archive'), $brand, $page === 'archive',
+            $user['role'] === 'admin', itemCatalog($db), ownerProfiles($db)),
     };
     bottom();
     ob_end_flush();

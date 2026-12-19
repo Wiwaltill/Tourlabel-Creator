@@ -39,12 +39,21 @@ final class Cases
 
     public static function upgrade(PDO $db): void
     {
+        $db->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS owner_profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                logo BLOB NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1
+            )
+            SQL);
         // Existing records keep their original text and version until edited.
         $columns = static fn() => $db->query('PRAGMA table_info(cases)')->fetchAll(PDO::FETCH_COLUMN, 1);
         $existing = $columns();
         foreach ([
             'items' => 'TEXT',
             'printed' => 'INTEGER NOT NULL DEFAULT 0 CHECK (printed IN (0, 1))',
+            'owner_profile_id' => 'INTEGER REFERENCES owner_profiles(id) ON DELETE RESTRICT',
         ] as $name => $definition) {
             if (in_array($name, $existing, true)) {
                 continue;
@@ -58,24 +67,29 @@ final class Cases
                 }
             }
         }
+        $db->exec('CREATE INDEX IF NOT EXISTS cases_by_owner_profile ON cases(owner_profile_id)');
     }
 
     // Resolve the current role in SQLite, including on every write. "owner" is
     // printed text, independent of the creator account that manages the case.
     private const VISIBLE = <<<'SQL'
         SELECT c.*, creator.name AS creator_name,
+               profile.name AS profile_name, profile.version AS owner_profile_version,
                (viewer.role = 'admin' OR c.creator_id = viewer.id) AS can_manage,
                (c.archived = 0 AND (viewer.role IN ('admin', 'user')
                   OR c.creator_id = viewer.id OR g.permission IS 'edit')) AS can_edit
         FROM cases c
         JOIN users creator ON creator.id = c.creator_id
         JOIN users viewer ON viewer.id = :viewer AND viewer.active = 1
+        LEFT JOIN owner_profiles profile ON profile.id = c.owner_profile_id
         LEFT JOIN case_grants g ON g.case_id = c.id AND g.user_id = viewer.id
         WHERE (viewer.role IN ('admin', 'user') OR c.creator_id = viewer.id OR g.user_id IS NOT NULL)
         SQL;
 
     private static function asCase(array $row): array
     {
+        $row['owner'] = $row['profile_name'] ?? $row['owner'] ?? '';
+        unset($row['profile_name']);
         foreach (['printed', 'archived', 'can_edit', 'can_manage'] as $key) {
             $row[$key] = (bool) $row[$key];
         }
@@ -162,9 +176,14 @@ final class Cases
         return (int) $value;
     }
 
-    private static function fields(array $data): array
+    private static function fields(array $data, bool $import = false): array
     {
-        $fields = ['items' => null];
+        $fields = ['items' => null, 'owner_profile_id' => null, 'owner_profile_version' => null];
+        if (!$import && !in_array($data['owner_profile_id'] ?? null, [null, ''], true)) {
+            $fields['owner_profile_id'] = self::positiveId($data['owner_profile_id']);
+            $fields['owner_profile_version'] = self::positiveId($data['owner_profile_version'] ?? null);
+            $data['owner'] = ''; // A linked name always comes from the same profile as the logo.
+        }
         if (array_key_exists('items', $data)) {
             $items = self::validateItems($data['items']);
             $fields['items'] = json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -201,6 +220,12 @@ final class Cases
         return $fields;
     }
 
+    // Validate the chosen name/logo pair in the same statement as the case write.
+    private const CURRENT_PROFILE = '(:owner_profile_id IS NULL OR EXISTS (
+        SELECT 1 FROM owner_profiles WHERE id = :owner_profile_id AND version = :owner_profile_version
+    ))';
+    private const PROFILE_CONFLICT = 'Bitte lade die Seite neu und prüfe das gewählte Owner-Profil.';
+
     public function save(array $data): int
     {
         $fields = self::fields($data);
@@ -212,9 +237,15 @@ final class Cases
         if (!array_key_exists('items', $data) && !is_string($data['contents'] ?? null)) {
             throw new DomainException('Die Positionen fehlen. Bitte lade das Case neu und prüfe deine Änderungen.');
         }
+        // An older editor cannot represent a profile and must never silently unlink it.
+        $guard = 'can_edit AND ' . self::CURRENT_PROFILE;
+        if (!array_key_exists('owner_profile_id', $data)) {
+            $guard .= ' AND owner_profile_id IS NULL';
+        }
         $this->change(
-            $id, self::positiveId($data['version'] ?? null), 'can_edit',
-            'UPDATE cases SET name = :name, owner = :owner, category = :category, contents = :contents, items = :items, ' . self::TOUCH,
+            $id, self::positiveId($data['version'] ?? null), $guard,
+            'UPDATE cases SET name = :name, owner = :owner, owner_profile_id = :owner_profile_id,
+                category = :category, contents = :contents, items = :items, ' . self::TOUCH,
             $fields
         );
         return $id;
@@ -222,14 +253,16 @@ final class Cases
 
     private function insert(array $fields): int
     {
-        $query = $this->db->prepare(<<<'SQL'
-            INSERT INTO cases(creator_id, name, owner, category, contents, items)
-            SELECT id, :name, :owner, :category, :contents, :items FROM users
+        $sql = <<<'SQL'
+            INSERT INTO cases(creator_id, name, owner, owner_profile_id, category, contents, items)
+            SELECT id, :name, :owner, :owner_profile_id, :category, :contents, :items FROM users
             WHERE id = :viewer AND active = 1 AND role IN ('admin', 'user', 'freelancer')
-            SQL);
+            SQL;
+        $query = $this->db->prepare($sql . ' AND ' . self::CURRENT_PROFILE);
         $query->execute(['viewer' => $this->viewer] + $fields);
         if ($query->rowCount() !== 1) {
-            throw new DomainException('Keine Berechtigung zum Anlegen von Cases.');
+            throw new DomainException($fields['owner_profile_id'] !== null
+                ? self::PROFILE_CONFLICT : 'Keine Berechtigung zum Anlegen von Cases.');
         }
         return (int) $this->db->lastInsertId();
     }
@@ -246,7 +279,7 @@ final class Cases
                         throw new DomainException('Ungültiger Eintrag.');
                     }
                     // Incoming IDs, ownership and permissions never replace local records.
-                    $this->insert(self::fields($row));
+                    $this->insert(self::fields($row, import: true));
                 } catch (DomainException $error) {
                     throw new DomainException('Case ' . ($i + 1) . ' im Import. ' . $error->getMessage(), 0, $error);
                 }
@@ -373,8 +406,12 @@ final class Cases
             AND EXISTS (SELECT 1 FROM ($scope) WHERE $guard)");
         $query->execute(['viewer' => $this->viewer, 'id' => $id, 'version' => $version] + $values);
         if ($query->rowCount() !== 1) {
-            if ($this->get($id)['version'] !== $version) {
+            $current = $this->get($id);
+            if ($current['version'] !== $version) {
                 throw new DomainException('Dieses Case wurde inzwischen geändert. Bitte lade es neu und prüfe deine Änderungen.');
+            }
+            if ($current['can_edit'] && array_key_exists('owner_profile_id', $values)) {
+                throw new DomainException(self::PROFILE_CONFLICT);
             }
             throw new DomainException('Diese Aktion ist für das Case nicht erlaubt.');
         }

@@ -206,7 +206,7 @@ function imageType(string $bytes, string $key = ''): string
         throw new DomainException("Das Bild hat $width × $height Pixel. Pro Seite sind höchstens 8.192 Pixel möglich.");
     }
     // Only admin-supplied logos get the larger fallback when browser resizing is unavailable.
-    $limit = in_array($key, ['local', 'print'], true) ? 40 : 25;
+    $limit = in_array($key, ['local', 'print', 'owner'], true) ? 40 : 25;
     if ($width * $height > $limit * 1_000_000) {
         $mp = number_format($width * $height / 1_000_000, 1, ',', '.');
         throw new DomainException("Das Bild hat $width × $height Pixel ($mp Megapixel). Erlaubt sind bis zu $limit Megapixel.");

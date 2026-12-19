@@ -54,7 +54,11 @@ function node(tag) {
     return {
         tag, children: [],
         setAttribute(name, value) { this[name] = value; },
-        append(el) { this.children.push(el); },
+        addEventListener(type, fn) { this['on' + type] = fn; },
+        append(el) {
+            this.children.push(el);
+            el.replaceWith = replacement => { this.children[this.children.indexOf(el)] = replacement; };
+        },
         replaceChildren() { this.children = []; },
     };
 }
@@ -94,19 +98,67 @@ test('oversized labels and unsupported characters fail with the case name before
     await assert.rejects(createPdf([{ ...label, contents: '🎤' }]), /Kabel 1.*🎤/);
 });
 
-test('logos stay proportional, local and embedded only once', async () => {
+function mockLogos() {
+    const loaded = [];
     globalThis.Image = class {
         naturalWidth = 1000;
         naturalHeight = 200;
-        async decode() { if (this.src.endsWith('/missing.png')) throw new Error(); }
+        async decode() {
+            loaded.push(this.src);
+            if (this.src.endsWith('/missing.png')) throw new Error();
+        }
     };
     document.createElement = () => ({
         getContext: () => ({ fillRect() {}, drawImage() {} }),
         toDataURL: () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     });
+    return loaded;
+}
+
+test('logos stay proportional, local and embedded only once', async () => {
+    mockLogos();
     const doc = await createPdf([label, label], { logo: 'logo.php' });
     assert.equal(commands(doc).match(/162\.52 0 0 32\.504 /g).length, 2);
     assert.equal(commands(doc).match(/\/I0 Do/g).length, 2);
     await assert.rejects(createPdf([label], { logo: 'https://example.net/image.jpg' }), /Installation/);
     await assert.rejects(createPdf([label], { logo: 'missing.png' }), /Firmenlogo/);
+});
+
+test('preview respects owner overrides, including no logo and an unavailable image', () => {
+    const container = node('div');
+    const options = { logo: 'default.png' };
+    const selected = { ...label, logo: 'customer.png' };
+    preview(container, selected, options);
+    const view = container.children[0];
+    const image = view.children.find(el => el.tag === 'image');
+    assert.equal(image.href, 'https://app.example.org/sub/customer.png');
+    image.onerror();
+    assert.ok(view.children.some(el => el.textContent === 'Logo nicht verfügbar'));
+    preview(container, { ...label, logo: '' }, options);
+    assert.ok(!container.children[0].children.some(el => el.tag === 'image'));
+    assert.throws(() => preview(container, { ...label, logo: 'https://example.net/logo.png' }, options), /Installation/);
+});
+
+test('different owners on one sheet use distinct PDF images and reuse them across copies and pages', async () => {
+    const loaded = mockLogos();
+    const first = { ...label, owner: 'Kunde A', logo: 'logo.php?id=1' };
+    const second = { ...label, owner: 'Kunde B', logo: 'logo.php?id=2' };
+    const reserve = { owner: label.owner, name: '', contents: '' };
+    const doc = await createPdf([
+        first, second, { ...first, logo: './logo.php?id=1' }, label, { ...second, logo: '' }, reserve,
+    ], { logo: 'default.png' });
+    const images = page => commands(doc, page).match(/\/I\d+ Do/g);
+    assert.deepEqual(images(1), ['/I0 Do', '/I1 Do']);
+    assert.deepEqual(images(2), ['/I0 Do', '/I2 Do']);
+    assert.deepEqual(images(3), ['/I2 Do']);
+    assert.deepEqual(printedText(doc).filter(text => text.startsWith('Kunde ')), [first.owner, second.owner]);
+    assert.deepEqual(loaded, ['logo.php?id=1', 'logo.php?id=2', 'default.png'].map(path => new URL(path, document.baseURI).href));
+});
+
+test('an invalid owner logo stops export without substituting the default', async () => {
+    const loaded = mockLogos();
+    const options = { logo: 'default.png' };
+    await assert.rejects(createPdf([{ ...label, logo: 'missing.png' }], options), /Firmenlogo.*Bühne & Ton/);
+    await assert.rejects(createPdf([{ ...label, logo: 'https://example.net/logo.png' }], options), /Installation/);
+    assert.deepEqual(loaded, ['https://app.example.org/sub/missing.png']);
 });

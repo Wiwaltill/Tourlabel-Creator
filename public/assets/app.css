@@ -80,6 +80,7 @@ label > .form-control, label > .form-select, #category-field { margin-top: .3rem
     box-shadow: 0 5px 20px rgba(20,30,50,.065);
 }
 .logo-preview { max-width: 180px; max-height: 80px; object-fit: contain; }
+#owner-choice { min-width: 0; }
 section, .card { scroll-margin-top: 5rem; }
 #filter { max-width: 40%; }
 #search:has(+ [hidden]) { border-radius: 0 var(--bs-border-radius) var(--bs-border-radius) 0; }

@@ -86,6 +86,20 @@ function handlePost(PDO $db, Cases $cases, array $user, array $config, string $a
         case 'design':
             saveBrand($db);
             redirect('index.php?page=system', 'Design gespeichert.');
+        case 'create_owner_profile':
+            respond(['profile' => saveOwnerProfile($db, 0, 0)]);
+        case 'save_owner_profile':
+        case 'delete_owner_profile':
+            if (($action === 'delete_owner_profile' || isset($_POST['id']) || isset($_POST['version']))
+                && ($id < 1 || $version < 1 || rawPost('id') !== (string)$id || rawPost('version') !== (string)$version)) {
+                throw new DomainException('Ungültiges Owner-Profil. Bitte lade die Seite neu.');
+            }
+            if ($action === 'delete_owner_profile') {
+                deleteOwnerProfile($db, $id, $version);
+                redirect('index.php?page=system#owner-profiles', 'Owner-Profil gelöscht.');
+            }
+            saveOwnerProfile($db, $id, $version);
+            redirect('index.php?page=system#owner-profiles', 'Owner-Profil gespeichert.');
         case 'save_template':
         case 'delete_template':
             respond(['catalog' => changeTemplate($db, $_POST, $action === 'delete_template')]);
@@ -118,6 +132,11 @@ function handlePost(PDO $db, Cases $cases, array $user, array $config, string $a
 
 function deliverImage(PDO $db, ?array $user, array $brand, string $key): never
 {
+    if (preg_match('/^owner-([1-9][0-9]*)-([1-9][0-9]*)$/D', $key, $matches)) {
+        $logo = $user ? query($db, 'SELECT logo FROM owner_profiles WHERE id = ? AND version = ?',
+            [$matches[1], $matches[2]])->fetchColumn() : null;
+        sendImage($logo ?: null, 'owner');
+    }
     if ($key === 'avatar' && $user) {
         if ($user['issuer'] !== null) {
             sendImage($_SESSION['avatar'] ?? null);

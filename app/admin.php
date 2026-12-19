@@ -55,26 +55,78 @@ function teamView(PDO $db, array $config, int $current): void {
     </div>
 <?php }
 
-function imageField(string $key, string $label, bool $hasImage): void { ?>
+function imageField(string $key, string $label, bool $hasImage, bool $required = false): void { ?>
     <div>
         <?php if ($hasImage): ?>
             <img class="logo-preview bg-white rounded border p-1 mb-2" alt="<?= esc($label) ?>" src="<?= esc(imageUrl($key)) ?>">
         <?php endif ?>
-        <label class="d-block"><?= esc($label) ?><input type="file" name="<?= $key ?>" class="form-control" accept="image/png,image/jpeg,image/webp"></label>
+        <label class="d-block"><?= esc($label) ?><input type="file" name="<?= $key ?>" class="form-control" accept="image/png,image/jpeg,image/webp" <?= $required ? 'required' : '' ?>></label>
         <?php if ($key !== 'avatar'): ?><div class="form-text" role="status" data-logo-status hidden></div><?php endif ?>
         <?php if ($hasImage): ?><label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="remove_<?= $key ?>"> Bild entfernen</label><?php endif ?>
     </div>
 <?php }
 
-function systemView(PDO $db, array $brand, array $config): void {
-    $central = !empty($config['use_brand']);
+function logoUploadLimit(): int {
     $uploadLimit = ini_parse_quantity(ini_get('upload_max_filesize'));
-    $maxBytes = $uploadLimit > 0 ? min($uploadLimit, IMAGE_MAX_BYTES) : IMAGE_MAX_BYTES; ?>
+    return $uploadLimit > 0 ? min($uploadLimit, IMAGE_MAX_BYTES) : IMAGE_MAX_BYTES;
+}
+
+function ownerProfileFields(?array $profile = null): void { ?>
+    <?php if ($profile): ?>
+        <input type="hidden" name="id" value="<?= $profile['id'] ?>">
+        <input type="hidden" name="version" value="<?= $profile['version'] ?>">
+    <?php endif ?>
+    <label>Owner-Name<input class="form-control" name="name" required maxlength="120" placeholder="z. B. Muster Veranstaltungstechnik" value="<?= esc($profile['name'] ?? '') ?>"></label>
+    <?php imageField('logo', $profile ? 'Logo ersetzen (optional)' : 'Kundenlogo', false, !$profile) ?>
+    <div class="form-text mt-1">PNG, JPEG oder WebP. Große Logos werden automatisch verkleinert.</div>
+<?php }
+
+function ownerProfilesSection(PDO $db): void { ?>
+    <section id="owner-profiles" class="card card-body">
+        <h2 class="h5 mb-2"><?= icon('person-badge') ?> Owner-Profile</h2>
+        <p>Hinterlege einen Namen und ein Logo pro Kunde. Alle angemeldeten Teammitglieder können die Profile beim Anlegen und Bearbeiten von Cases auswählen.</p>
+        <details>
+            <summary class="text-primary fw-semibold">Neues Owner-Profil</summary>
+            <form method="post" enctype="multipart/form-data" class="vstack gap-2 mt-3" data-logo-limit="<?= logoUploadLimit() ?>">
+                <?php csrf('save_owner_profile'); ownerProfileFields() ?>
+                <button type="submit" class="btn btn-primary align-self-start"><?= icon('plus-lg') ?> Profil anlegen</button>
+            </form>
+        </details>
+        <?php foreach (ownerProfiles($db, true) as $profile): $count = $profile['uses_count']; ?>
+            <details class="border-top mt-3 pt-3">
+                <summary class="text-break">
+                    <img width="66" height="40" loading="lazy" class="object-fit-contain bg-white border rounded p-1 mx-1" src="<?= esc($profile['logo']) ?>" alt="">
+                    <strong><?= esc($profile['name']) ?></strong>
+                    <span class="text-body-secondary small">· <?= $count ?> <?= $count === 1 ? 'Case' : 'Cases' ?></span>
+                </summary>
+                <form method="post" enctype="multipart/form-data" class="vstack gap-2 mt-3" data-logo-limit="<?= logoUploadLimit() ?>"
+                    <?php if ($count): ?>data-confirm="Name und Logo für alle verknüpften Cases einschließlich Archiv aktualisieren?"<?php endif ?>>
+                    <?php csrf('save_owner_profile'); ownerProfileFields($profile) ?>
+                    <?php if ($count): ?>
+                        <div class="small text-body-secondary">Änderungen gelten auch für verknüpfte Cases im Archiv. Du kannst das Profil erst löschen, wenn es kein Case mehr verwendet.</div>
+                    <?php endif ?>
+                    <button type="submit" class="btn btn-primary align-self-start"><?= icon('floppy') ?> Profil speichern</button>
+                </form>
+                <?php if (!$count): ?>
+                    <form method="post" class="mt-2" data-confirm="Owner-Profil „<?= esc($profile['name']) ?>“ einschließlich Logo löschen?">
+                        <?php csrf('delete_owner_profile') ?>
+                        <input type="hidden" name="id" value="<?= $profile['id'] ?>">
+                        <input type="hidden" name="version" value="<?= $profile['version'] ?>">
+                        <button class="btn btn-outline-danger btn-sm"><?= icon('trash3') ?> Profil löschen</button>
+                    </form>
+                <?php endif ?>
+            </details>
+        <?php endforeach ?>
+    </section>
+<?php }
+
+function systemView(PDO $db, array $brand, array $config): void {
+    $central = !empty($config['use_brand']); ?>
     <h1 class="h3 mb-4">System</h1>
     <div class="vstack gap-4">
         <section id="design" class="card card-body">
             <h2 class="h5 mb-3"><?= icon('palette') ?> Corporate Design</h2>
-            <form method="post" enctype="multipart/form-data" class="vstack gap-3" data-logo-limit="<?= $maxBytes ?>"><?php csrf('design') ?>
+            <form method="post" enctype="multipart/form-data" class="vstack gap-3" data-logo-limit="<?= logoUploadLimit() ?>"><?php csrf('design') ?>
                 <?php if ($central): ?>
                     <p class="mb-0">Firmenname, Logo, Farben und Darstellung kommen aus dem <a href="#portal">Produktionsportal</a>. Die lokalen Einstellungen bleiben gespeichert.</p>
                     <div class="brand-sample d-flex align-items-center gap-2 rounded px-3 py-2">
@@ -95,13 +147,14 @@ function systemView(PDO $db, array $brand, array $config): void {
                 </fieldset>
                 <hr class="my-1">
                 <h3 class="h6 mb-0">Druckvorlage</h3>
-                <p class="mb-0">Alle Labels verwenden automatisch den Firmennamen und das Firmenlogo. Hier kannst du eigene Vorgaben für den Druck hinterlegen.</p>
+                <p class="mb-0">Diese Vorgaben gelten für Labels ohne eigenes <a href="#owner-profiles">Owner-Profil</a>. Ohne Vorgaben verwenden sie den Firmennamen und das Firmenlogo.</p>
                 <label>Owner auf dem Label<input class="form-control" name="print_owner" value="<?= esc(setting($db,'print_owner','')) ?>" placeholder="<?= esc($brand['company_name']) ?>" maxlength="120"></label>
                 <?php imageField('print','Abweichendes Drucklogo', $brand['print_logo'] === 'print') ?>
                 <div class="form-text">PNG, JPEG oder WebP. Große Logos verkleinert dein Browser vor dem Hochladen. Transparente Bereiche erscheinen auf dem Label weiß.</div>
                 <button class="btn btn-primary align-self-start"><?= icon('floppy') ?> Design speichern</button>
             </form>
         </section>
+        <?php ownerProfilesSection($db) ?>
         <section id="portal" class="card card-body">
             <h2 class="h5 mb-3"><?= icon('shield-lock') ?> Single Sign-on
                 <?php if ($config): ?><span class="badge <?= $config['enabled'] ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $config['enabled'] ? 'Aktiv' : 'Verbunden' ?></span><?php endif ?>

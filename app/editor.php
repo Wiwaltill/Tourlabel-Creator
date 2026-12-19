@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-function editorView(array $cases, array $brand, bool $archived, bool $admin, array $catalog): void {
+function editorView(array $cases, array $brand, bool $archived, bool $admin, array $catalog, array $profiles): void {
     $data = ['cases' => $cases, 'owner' => $brand['print_owner'], 'logo' => imageUrl($brand['print_logo']),
-        'archive' => $archived, 'selected' => (int)value($_GET, 'case'), 'catalog' => $catalog];
+        'archive' => $archived, 'selected' => (int)value($_GET, 'case'), 'catalog' => $catalog, 'profiles' => $profiles];
     ?>
     <script type="application/json" id="library"><?= json_encode($data, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
     <noscript><div class="alert alert-warning">Für die Vorschau, Bearbeitung und den PDF-Export benötigst du JavaScript.</div></noscript>
@@ -116,6 +116,24 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                                 </div>
                             </div>
                         </div>
+                        <div class="mt-3">
+                            <label for="owner-choice">Owner</label>
+                            <div class="d-flex align-items-center gap-2">
+                                <img id="owner-logo" class="object-fit-contain bg-white border rounded p-1" width="64" height="38" alt="" hidden>
+                                <select class="form-select" id="owner-choice">
+                                    <option value="">Standard · <?= esc($brand['print_owner']) ?></option>
+                                    <optgroup label="Owner-Profile" id="owner-profiles"></optgroup>
+                                    <option value="manual">Name manuell eingeben</option>
+                                </select>
+                                <?php if ($admin && !$archived): ?>
+                                    <button type="button" class="btn btn-outline-secondary text-nowrap" data-bs-toggle="modal" data-bs-target="#owner-dialog" aria-label="Owner-Profil anlegen" title="Owner-Profil anlegen"><?= icon('plus-lg') ?> Neu</button>
+                                <?php endif ?>
+                            </div>
+                            <div id="manual-owner" class="mt-2" hidden>
+                                <label class="d-block">Abweichender Owner<input class="form-control" name="owner" maxlength="120" placeholder="<?= esc($brand['print_owner']) ?>"></label>
+                                <div class="form-text">Bei manueller Eingabe bleibt das Standardlogo erhalten.</div>
+                            </div>
+                        </div>
                         <div class="mt-3" id="positions">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                 <h3 class="h6 mb-0">Positionen</h3>
@@ -142,10 +160,6 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                                 </div>
                             </template>
                         </div>
-                        <details class="mt-2" id="owner-options">
-                            <summary class="text-body-secondary small">Owner <span id="owner-text"></span></summary>
-                            <label class="d-block mt-2">Abweichender Owner<input class="form-control" name="owner" maxlength="120" placeholder="<?= esc($brand['print_owner']) ?>"></label>
-                        </details>
                     </fieldset>
                     <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
                         <button class="btn btn-primary" id="save"><?= icon('floppy') ?> Speichern</button>
@@ -162,7 +176,7 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                 <div id="preview" class="bg-white rounded"></div>
                 <div id="print-warning" class="alert alert-warning mb-0" role="alert" hidden></div>
                 <?php if ($admin && !$brand['print_logo']): ?>
-                    <a class="mt-3 small align-self-center" href="index.php?page=system#design"><?= icon('image') ?> Firmenlogo hinterlegen</a>
+                    <a class="mt-3 small align-self-center" id="add-logo" href="index.php?page=system#design"><?= icon('image') ?> Firmenlogo hinterlegen</a>
                 <?php endif ?>
             </div>
         </section>
@@ -187,6 +201,28 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
             </div>
         </div>
     </div>
+    <?php if ($admin && !$archived): ?>
+        <div class="modal fade" id="owner-dialog" tabindex="-1" aria-hidden="true" aria-labelledby="owner-title">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <form id="owner-form" class="modal-content" method="post" enctype="multipart/form-data" data-logo-limit="<?= logoUploadLimit() ?>">
+                    <?php csrf('create_owner_profile') ?>
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="owner-title">Owner-Profil anlegen</h2>
+                        <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Schließen"></button>
+                    </div>
+                    <div class="modal-body vstack gap-2">
+                        <p class="mb-1">Das Profil steht dem ganzen Team zur Auswahl. Unter „System → Owner-Profile“ kannst du es später bearbeiten.</p>
+                        <?php ownerProfileFields() ?>
+                        <div class="alert alert-danger mb-0" id="owner-error" role="alert" hidden></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                        <button type="submit" class="btn btn-primary">Anlegen und auswählen</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    <?php endif ?>
     <?php templateDialog($admin) ?>
     <div class="modal fade" id="export-dialog" tabindex="-1" aria-hidden="true" aria-labelledby="export-title">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -206,6 +242,7 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                     <div>
                         <label class="form-check"><input class="form-check-input" type="checkbox" id="cut" checked> Magentafarbene Schnittkontur</label>
                         <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="reserve"> Ein Leerlabel mit Owner und Logo anhängen</label>
+                        <label class="d-block mt-2" id="reserve-options" hidden>Owner für das Leerlabel<select class="form-select" id="reserve-owner"></select></label>
                     </div>
                     <div class="bg-body-tertiary p-3 rounded">
                         <div id="pages" class="fw-semibold" role="status"></div>
