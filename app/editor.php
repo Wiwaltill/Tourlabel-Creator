@@ -72,8 +72,14 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                     <fieldset>
                         <div class="row g-3">
                             <label class="col-sm-7">Case-Name<input class="form-control" required name="name" maxlength="120" placeholder="z. B. Digitalpult" autocomplete="off"></label>
-                            <label class="col-sm-5">Kategorie <span class="text-body-secondary small">(optional)</span><input class="form-control" name="category" maxlength="80" list="categories" placeholder="z. B. Ton" autocomplete="off"></label>
-                            <datalist id="categories"></datalist>
+                            <div class="col-sm-5">
+                                <label for="category">Kategorie <span class="text-body-secondary small">(optional)</span></label>
+                                <div id="category-field" class="position-relative">
+                                    <input class="form-control" id="category" name="category" maxlength="80" placeholder="z. B. Ton" autocomplete="off"
+                                        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="categories">
+                                    <div id="categories" class="template-suggestions dropdown-menu shadow-sm" role="listbox" aria-label="Gespeicherte Kategorien" hidden></div>
+                                </div>
+                            </div>
                         </div>
                         <div class="mt-3" id="positions">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">

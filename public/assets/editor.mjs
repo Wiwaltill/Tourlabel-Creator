@@ -1,6 +1,8 @@
 import { preview, createPdf } from './labels.mjs';
 import { setupItems, setItems, readItems } from './items.mjs';
 import { itemText, postForm } from './forms.mjs';
+import { categorySuggestions, suggestionKey } from './template-search.mjs';
+import { enableSuggestions } from './template-suggestions.mjs';
 
 const byId = id => document.getElementById(id);
 const { cases, owner, logo, archive, selected, catalog } = JSON.parse(byId('library').textContent);
@@ -13,6 +15,7 @@ let previous;
 let dirty = false;
 let busy = false;
 let visible = [];
+let categories = [];
 
 function element(tag, classes, text = '') {
     const node = document.createElement(tag);
@@ -27,13 +30,14 @@ function feedback(id, message = '') {
 }
 
 function categoryOptions() {
-    const options = [...new Set(cases.map(item => item.category).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'de'));
+    categories = categorySuggestions(cases, archive);
     const filter = byId('filter');
     const before = filter.value;
-    filter.replaceChildren(new Option('Alle Kategorien', ''), ...options.map(text => new Option(text, text)));
-    if (options.includes(before)) filter.value = before;
-    filter.hidden = !options.length;
-    byId('categories').replaceChildren(...options.map(text => new Option(text, text)));
+    filter.replaceChildren(new Option('Alle Kategorien', ''), ...categories.map(({ description }) =>
+        new Option(description, suggestionKey(description))));
+    filter.value = before;
+    if (filter.selectedIndex < 0) filter.value = '';
+    filter.hidden = !categories.length;
 }
 
 function updateSelection() {
@@ -50,7 +54,7 @@ function updateSelection() {
 function renderList() {
     const query = byId('search').value.toLocaleLowerCase('de').trim();
     const category = byId('filter').value;
-    visible = cases.filter(item => (!category || item.category === category)
+    visible = cases.filter(item => (!category || suggestionKey(item.category) === category)
         && [item.name, item.contents, item.owner || owner, item.category].join(' ').toLocaleLowerCase('de').includes(query));
     byId('total').textContent = '(' + cases.length + ')';
     byId('empty').hidden = !!cases.length;
@@ -187,6 +191,7 @@ byId('clear').addEventListener('click', () => {
     renderList();
 });
 form.addEventListener('input', updatePreview);
+enableSuggestions(byId('category-field'), () => categories, updatePreview, { category: true });
 setupItems(catalog, updatePreview, cases);
 
 let timer;

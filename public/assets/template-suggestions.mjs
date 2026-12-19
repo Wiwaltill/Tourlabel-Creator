@@ -1,7 +1,8 @@
 import { findTemplates } from './template-search.mjs';
 
 // Keep focus in the text field. Typing alone never commits a suggestion.
-export function enableSuggestions(list, getSuggestions, onChange) {
+export function enableSuggestions(list, getSuggestions, onChange, { category = false } = {}) {
+    const selector = category ? '[name="category"]:enabled' : '[data-description]:enabled';
     let field, menu, matches, selected;
 
     function close() {
@@ -15,8 +16,8 @@ export function enableSuggestions(list, getSuggestions, onChange) {
 
     function choose(index) {
         const item = matches[index];
-        const quantity = field.closest('.position-grid').querySelector('[data-quantity]');
-        if (item.quantity != null && quantity.hasAttribute('data-use-default')) quantity.value = item.quantity;
+        const quantity = field.closest('.position-grid')?.querySelector('[data-quantity][data-use-default]');
+        if (quantity && item.quantity != null) quantity.value = item.quantity;
         field.value = item.description;
         field.setCustomValidity('');
         field.focus({ preventScroll: true });
@@ -24,14 +25,14 @@ export function enableSuggestions(list, getSuggestions, onChange) {
         onChange();
     }
 
-    function show(input) {
+    function show(input, query = input.value) {
         close();
-        matches = findTemplates(getSuggestions(), input.value).slice(0, 50);
+        matches = findTemplates(getSuggestions(), query).slice(0, 50);
         if (!matches.length) return;
         field = input;
         menu = field.nextElementSibling;
         selected = -1;
-        const useDefault = field.closest('.position-grid').querySelector('[data-use-default]');
+        const useDefault = field.closest('.position-grid')?.querySelector('[data-use-default]');
         for (const [index, item] of matches.entries()) {
             const option = document.createElement('div');
             option.id = menu.id + '-' + index;
@@ -39,10 +40,10 @@ export function enableSuggestions(list, getSuggestions, onChange) {
             option.setAttribute('aria-selected', 'false');
             option.className = 'dropdown-item';
             const template = item.quantity != null;
-            option.title = template ? 'Vorlage' : 'Aus gespeicherten Cases';
+            option.title = category ? 'Gespeicherte Kategorie' : template ? 'Vorlage' : 'Aus gespeicherten Cases';
             option.setAttribute('aria-description', option.title);
             const icon = document.createElement('i');
-            icon.className = template ? 'bi bi-bookmark-star' : 'bi bi-box-seam';
+            icon.className = category ? 'bi bi-tag' : template ? 'bi bi-bookmark-star' : 'bi bi-box-seam';
             icon.setAttribute('aria-hidden', 'true');
             option.append(icon, (template && useDefault ? item.quantity + '× ' : '') + item.description);
             option.addEventListener('click', () => choose(index));
@@ -58,16 +59,25 @@ export function enableSuggestions(list, getSuggestions, onChange) {
         field.setAttribute('aria-expanded', 'true');
     }
 
+    if (category) {
+        // Show alternatives even when the case already has a category.
+        const open = ({ target }) => {
+            if (target !== field && target.matches(selector)) show(target, '');
+        };
+        list.addEventListener('focusin', open);
+        list.addEventListener('click', open);
+    }
+
     list.addEventListener('input', event => {
         const input = event.target;
-        if (!input.matches('[data-description]:enabled')) return;
-        if (event.isComposing || !input.value.trim()) close();
+        if (!input.matches(selector)) return;
+        if (event.isComposing || (!category && !input.value.trim())) close();
         else show(input);
     });
 
     list.addEventListener('keydown', event => {
         const input = event.target;
-        if (event.isComposing || !input.matches('[data-description]:enabled')) return;
+        if (event.isComposing || !input.matches(selector)) return;
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             if (input !== field) show(input);
             if (!field) return;
@@ -87,7 +97,7 @@ export function enableSuggestions(list, getSuggestions, onChange) {
         } else if (input === field && event.key === 'Enter' && selected !== -1) {
             event.preventDefault();
             choose(selected);
-        } else if (input === field && event.key === 'Escape') {
+        } else if (input === field && (event.key === 'Escape' || (category && event.key === 'Enter'))) {
             event.preventDefault();
             close();
         }

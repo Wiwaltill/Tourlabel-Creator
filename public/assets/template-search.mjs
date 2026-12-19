@@ -8,12 +8,26 @@ function searchKeys(text) {
     ];
 }
 
+export function suggestionKey(text) {
+    return text.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('de');
+}
+
+export function categorySuggestions(cases, archived = false) {
+    const categories = new Map();
+    for (const entry of cases) {
+        if (Boolean(entry.archived) !== archived) continue;
+        const key = suggestionKey(entry.category);
+        if (key && !categories.has(key)) categories.set(key, { description: entry.category.trim() });
+    }
+    return [...categories.values()].sort((a, b) => a.description.localeCompare(b.description, 'de'));
+}
+
 // Only use cases the server supplied to this viewer. A case contributes
 // its spelling, never a default quantity or a new shared template.
 export function suggestionItems(templates, cases) {
     const unique = new Map();
     function add(item) {
-        const key = item.description.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('de');
+        const key = suggestionKey(item.description);
         if (key && !unique.has(key)) unique.set(key, item);
     }
     for (const template of templates) add(template);

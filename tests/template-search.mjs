@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findTemplates, suggestionItems } from '../public/assets/template-search.mjs';
+import { categorySuggestions, findTemplates, suggestionItems } from '../public/assets/template-search.mjs';
 
 const catalog = (...names) => Object.freeze(names.map((description, i) =>
     Object.freeze({ description, quantity: i + 1 })));
@@ -49,4 +49,23 @@ test('suggestions follow saved cases and ignore archived cases and blank descrip
     assert.deepEqual(suggestionItems([], cases), [{ description: 'Mikrofon' }]);
     active.archived = true;
     assert.deepEqual(suggestionItems([], cases), []);
+});
+
+test('active categories are sorted and retain the first spelling of equivalent names', () => {
+    const cases = ['Ton', '  Bühne links  ', 'BU\u0308HNE   LINKS', '', '  ', 'Licht']
+        .map(category => ({ category, archived: false }));
+    cases.push({ category: 'Archiv', archived: true });
+    assert.deepEqual(categorySuggestions(cases), [
+        { description: 'Bühne links' }, { description: 'Licht' }, { description: 'Ton' },
+    ]);
+    assert.deepEqual(categorySuggestions(cases, true), [{ description: 'Archiv' }]);
+});
+
+test('category search picks up newly saved names and German spelling variants', () => {
+    const cases = [{ category: 'Ton', archived: false }];
+    assert.deepEqual(findTemplates(categorySuggestions(cases), 'bueh'), []);
+    cases.push({ category: 'Bühnentechnik', archived: false });
+    assert.deepEqual(findTemplates(categorySuggestions(cases), 'bueh'), [{ description: 'Bühnentechnik' }]);
+    cases[1].category = 'Video';
+    assert.deepEqual(findTemplates(categorySuggestions(cases), 'bueh'), []);
 });

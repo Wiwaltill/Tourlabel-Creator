@@ -43,7 +43,7 @@
 .navbar .dropdown-menu { max-height: 60vh; overflow-y: auto; }
 .dropdown-item { display: flex; align-items: center; gap: .6rem; }
 .dropdown-item.active { background: var(--brand); color: var(--brand-ink); }
-label > .form-control, label > .form-select { margin-top: .3rem; }
+label > .form-control, label > .form-select, #category-field { margin-top: .3rem; }
 .form-check-input:checked, .form-check-input:indeterminate { background-color: var(--brand); border-color: var(--brand); }
 .form-check-input, .form-check-label { cursor: pointer; }
 .form-control:focus, .form-select:focus, .form-check-input:focus {
@@ -191,6 +191,6 @@ button[data-move]:enabled {
         gap: .2rem;
     }
     .position-grid .form-control { padding-inline: .35rem; }
-    .template-suggestions { left: -4rem; width: calc(100% + 4rem); }
+    .item-description .template-suggestions { left: -4rem; width: calc(100% + 4rem); }
     .item-icon { padding-inline: .2rem; }
 }

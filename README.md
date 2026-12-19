@@ -48,7 +48,7 @@ Wie im Stromplaner starten neue Portal-Konten als **Freelancer**. Ein Admin kann
 
 ## Cases und Druck
 
-- Über **Neues Case** einen Namen eintragen. Die optionale Kategorie dient als Filter und erscheint nicht auf dem Label.
+- Über **Neues Case** einen Namen eintragen. Ein Klick auf **Kategorie** zeigt die gespeicherten Kategorien deiner sichtbaren aktiven Cases. Tippen grenzt die Auswahl ein. Einen Treffer anklicken oder mit **↑/↓** und **Enter** übernehmen. Neue Kategorien kannst du frei eingeben. Nach dem Speichern erscheinen sie auch in den Vorschlägen und im Filter. Die Kategorie ist optional und erscheint nicht auf dem Label.
 - Mit **Position hinzufügen** eine Zeile für Menge und Bezeichnung anlegen. Die Menge ist mit 1 vorbelegt und kann für Positionen ohne Mengenangabe leer bleiben.
 - Beim Tippen in **Bezeichnung** erscheinen Vorlagen und bereits gespeicherte Bezeichnungen aus allen aktiven Cases, die du sehen darfst. Ein Klick oder **↑/↓** und **Enter** übernimmt den Vorschlag. **Esc** schließt die Liste. **Enter** ohne markierten Vorschlag fügt eine neue Zeile ein.
 - Das **Case-Symbol** kennzeichnet Bezeichnungen aus Cases. Sie lassen die Menge unverändert. Das **Lesezeichen** kennzeichnet eine Vorlage. Sie hat bei gleicher Bezeichnung Vorrang und setzt die Menge nur bei neuen Positionen, deren Menge du noch nicht bearbeitet hast.
