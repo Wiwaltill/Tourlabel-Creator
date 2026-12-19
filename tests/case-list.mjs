@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bulkPlan, caseList, ownerKey, ownerOptions } from '../public/assets/case-list.mjs';
+import { bulkPlan, caseList, duplicateCaseName, ownerKey, ownerOptions } from '../public/assets/case-list.mjs';
+
+test('duplicates increment only the final number and preserve its padding and separators', () => {
+    assert.equal(duplicateCaseName('Rack 7'), 'Rack 8');
+    assert.equal(duplicateCaseName('Bühne 2 / Kabel-009   '), 'Bühne 2 / Kabel-010');
+    assert.equal(duplicateCaseName('XLR099'), 'XLR100');
+    assert.equal(duplicateCaseName('Case #99'), 'Case #100');
+    assert.equal(duplicateCaseName('000'), '001');
+    assert.equal(duplicateCaseName('Licht 9007199254740993'), 'Licht 9007199254740994');
+});
+
+test('duplicates of names without a trailing number retain the copy suffix', () => {
+    assert.equal(duplicateCaseName('Kabelbox  '), 'Kabelbox (Kopie)');
+    assert.equal(duplicateCaseName('XLR 10 m'), 'XLR 10 m (Kopie)');
+});
+
+test('duplicate names preserve the full suffix within the case input limit', () => {
+    assert.equal(duplicateCaseName('A'.repeat(119) + '9'), 'A'.repeat(118) + '10');
+    assert.equal(duplicateCaseName('B'.repeat(111) + '🎤 Box'), 'B'.repeat(111) + ' (Kopie)');
+    assert.throws(() => duplicateCaseName('9'.repeat(120)), /120 Zeichen/);
+});
 
 const cases = Object.freeze([
     { id: 1, name: 'Rack 10', category: 'Ton', contents: 'XLR', printed: false, can_edit: true, can_manage: true, version: 9 },

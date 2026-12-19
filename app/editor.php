@@ -16,6 +16,7 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
         </div>
     </div>
     <div class="alert alert-success" id="notice" role="status" hidden></div>
+    <div class="alert alert-warning" id="export-warning" role="alert" hidden></div>
     <div class="row g-4 align-items-start">
         <section class="col-lg-5" aria-label="Case-Liste">
             <div class="card library">
@@ -246,6 +247,8 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                     </label>
                     <div>
                         <label class="form-check"><input class="form-check-input" type="checkbox" id="cut" checked> Magentafarbene Schnittkontur</label>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="mark-printed" aria-describedby="mark-printed-hint" checked> Beim Export als gedruckt markieren</label>
+                        <div class="form-text mt-0 mb-2" id="mark-printed-hint" hidden></div>
                         <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="reserve"> Ein Leerlabel mit Owner und Logo anhängen</label>
                         <label class="d-block mt-2" id="reserve-options" hidden>Owner für das Leerlabel<select class="form-select" id="reserve-owner"></select></label>
                     </div>

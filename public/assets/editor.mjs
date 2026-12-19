@@ -3,7 +3,8 @@ import { setupItems, setItems, readItems } from './items.mjs';
 import { itemText, postForm } from './forms.mjs';
 import { categorySuggestions, suggestionKey } from './template-search.mjs';
 import { enableSuggestions } from './template-suggestions.mjs';
-import { caseList, bulkPlan, ownerKey, ownerOptions } from './case-list.mjs?v=owner-filter';
+import { caseList, bulkPlan, duplicateCaseName, ownerKey, ownerOptions } from './case-list.mjs?v=duplicate-number';
+import { downloadPdf, printStatusPlan } from './print-job.mjs';
 
 const byId = id => document.getElementById(id);
 const { cases, owner, logo, archive, selected, catalog, profiles } = JSON.parse(byId('library').textContent);
@@ -244,7 +245,13 @@ window.addEventListener('beforeunload', event => {
 });
 byId('new')?.addEventListener('click', () => openItem(blank));
 byId('duplicate')?.addEventListener('click', () => {
-    const copy = { ...blank, ...draft(), name: (fields.namedItem('name').value + ' (Kopie)').slice(0,120) };
+    const copy = { ...blank, ...draft() };
+    try {
+        copy.name = duplicateCaseName(copy.name);
+    } catch (error) {
+        feedback('error', error.message);
+        return;
+    }
     openItem(blank, copy);
 });
 byId('cancel').addEventListener('click', () => show(current.id ? current : previous || blank));
@@ -527,6 +534,9 @@ bulkConfirm.addEventListener('click', async () => {
 // Keep quantities and order local to this print job.
 const pdfForm = byId('pdf-form');
 const pdfItems = byId('export-items');
+const exportDialog = byId('export-dialog');
+const markPrinted = byId('mark-printed');
+let printRows = [];
 const reserve = byId('reserve');
 const reserveOwner = byId('reserve-owner');
 let reserveLabels = [];
@@ -537,7 +547,13 @@ function tally() {
     const pages = Math.ceil((count + Number(bottom())) / 2);
     byId('pages').textContent = count + (count === 1 ? ' Label' : ' Labels') + ' · ' + pages + (pages === 1 ? ' A4-Seite' : ' A4-Seiten');
 }
-function printDialog(items) {
+function printDialog(casesToPrint) {
+    const items = casesToPrint.map(printable);
+    const plan = printStatusPlan(casesToPrint);
+    printRows = plan.rows;
+    markPrinted.checked = printRows.length > 0;
+    markPrinted.disabled = !printRows.length;
+    feedback('mark-printed-hint', plan.hint);
     pdfItems.replaceChildren();
     feedback('pdf-error');
     reserve.checked = false;
@@ -573,23 +589,30 @@ function printDialog(items) {
         pdfItems.append(row);
     }
     tally();
-    bootstrap.Modal.getOrCreateInstance(byId('export-dialog')).show();
+    bootstrap.Modal.getOrCreateInstance(exportDialog).show();
 }
 byId('single').addEventListener('click', () => {
-    if (form.reportValidity()) printDialog([printable(draft())]);
+    if (!busy && form.reportValidity()) printDialog([{ ...current, ...draft(), unsaved: dirty }]);
 });
 byId('export').addEventListener('click', () => {
+    if (busy) return;
     const items = checked.size ? caseList(selectedCases(), sort.value) : visible;
     if (dirty && !confirm('Der Sammelexport verwendet nur gespeicherte Cases. Trotzdem fortfahren?')) return;
-    printDialog(items.map(printable));
+    printDialog(items);
+});
+exportDialog.addEventListener('hide.bs.modal', event => {
+    if (busy) event.preventDefault();
 });
 pdfForm.addEventListener('input', tally);
 pdfForm.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = byId('download');
-    if (button.disabled) return;
-    button.disabled = true;
+    if (busy) return;
+    const rows = markPrinted.checked ? printRows : [];
+    busy = true;
+    const controls = [...pdfForm.elements].filter(control => !control.disabled);
+    for (const control of controls) control.disabled = true;
     feedback('pdf-error');
+    feedback('export-warning');
     try {
         const labels = [];
         for (const row of pdfItems.children) {
@@ -600,13 +623,26 @@ pdfForm.addEventListener('submit', async event => {
         if (reserve.checked) labels.push(reserveLabels[reserveOwner.selectedIndex]);
         const pdf = await createPdf(labels, { cutline: byId('cut').checked, startBottom: bottom() });
         const name = labels.length === 1 ? 'Tourlabel-' + labels[0].name.replace(/[^\p{L}\p{N}._-]+/gu, '-') : 'Tourlabels';
-        pdf.save(name + '.pdf');
-        bootstrap.Modal.getInstance(byId('export-dialog')).hide();
+        const result = await downloadPdf(pdf, name + '.pdf', rows, targets => submitSelection('printed', targets));
+        if (result?.updates) {
+            if (printFilter.value === 'unprinted') {
+                for (const { id } of result.updates) checked.delete(id);
+            }
+            applyPrintUpdates(result.updates);
+            notifySuccess(result.message);
+        } else if (result?.warning) {
+            feedback('export-warning', result.warning);
+            byId('export-warning').scrollIntoView({ block: 'center' });
+        }
     } catch (error) {
-        feedback('pdf-error', error.message);
+        feedback('pdf-error', error.message || String(error));
+        return;
     } finally {
-        button.disabled = false;
+        busy = false;
+        for (const control of controls) control.disabled = false;
+        updateSelection();
     }
+    bootstrap.Modal.getInstance(exportDialog).hide();
 });
 
 try {

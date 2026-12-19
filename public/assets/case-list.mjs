@@ -2,6 +2,22 @@ import { suggestionKey } from './template-search.mjs';
 
 const names = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 
+export function duplicateCaseName(name) {
+    const base = name.trimEnd();
+    const digits = base.match(/\d+$/)?.[0] ?? '';
+    const suffix = digits ? (BigInt(digits) + 1n).toString().padStart(digits.length, '0') : ' (Kopie)';
+    if (suffix.length > 120) {
+        throw new RangeError('Die nächste Nummer passt nicht in den Case-Namen mit 120 Zeichen. Bitte kürze die Nummer.');
+    }
+    // Reserve room for the complete suffix without splitting a Unicode character at maxlength.
+    let prefix = '';
+    for (const character of base.slice(0, base.length - digits.length)) {
+        if (prefix.length + character.length + suffix.length > 120) break;
+        prefix += character;
+    }
+    return prefix + suffix;
+}
+
 // Profile names are resolved by the server. Legacy and imported labels can
 // carry the same printed name as plain text, or inherit the default owner.
 function ownerName(item, defaultOwner) {
