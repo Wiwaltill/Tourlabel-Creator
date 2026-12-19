@@ -2,20 +2,35 @@ import { suggestionKey } from './template-search.mjs';
 
 const names = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 
-export function duplicateCaseName(name) {
-    const base = name.trimEnd();
-    const digits = base.match(/\d+$/)?.[0] ?? '';
-    const suffix = digits ? (BigInt(digits) + 1n).toString().padStart(digits.length, '0') : ' (Kopie)';
+function withSuffix(base, suffix) {
     if (suffix.length > 120) {
         throw new RangeError('Die nächste Nummer passt nicht in den Case-Namen mit 120 Zeichen. Bitte kürze die Nummer.');
     }
     // Reserve room for the complete suffix without splitting a Unicode character at maxlength.
     let prefix = '';
-    for (const character of base.slice(0, base.length - digits.length)) {
+    for (const character of base) {
         if (prefix.length + character.length + suffix.length > 120) break;
         prefix += character;
     }
     return prefix + suffix;
+}
+
+function numberedNameKey(name) {
+    // Rack02 and RACK 2 occupy the same number. Keep earlier digits and separators intact.
+    return suggestionKey(name).replace(/\s*(\d+)$/, (_, digits) => ' ' + BigInt(digits));
+}
+
+export function duplicateCaseName(name, cases = []) {
+    const base = name.trimEnd();
+    const digits = base.match(/\d+$/)?.[0];
+    if (!digits) return withSuffix(base, ' (Kopie)');
+
+    const taken = new Set(cases.map(item => numberedNameKey(item.name)));
+    const prefix = base.slice(0, -digits.length);
+    for (let next = BigInt(digits) + 1n; ; next++) {
+        const candidate = withSuffix(prefix, next.toString().padStart(digits.length, '0'));
+        if (!taken.has(numberedNameKey(candidate))) return candidate;
+    }
 }
 
 // Profile names are resolved by the server. Legacy and imported labels can

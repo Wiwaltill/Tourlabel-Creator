@@ -36,8 +36,21 @@ final class Portal
 
     public function verify(string $expectedCallback): array
     {
+        return $this->connection($expectedCallback)['brand'];
+    }
+
+    public function connection(string $expectedCallback, #[SensitiveParameter] ?string $notifyToken = null): array
+    {
         self::httpsHost($expectedCallback);
-        $reply = $this->api('connection');
+        $fields = [];
+        if ($notifyToken !== null) {
+            if (!str_ends_with($expectedCallback, '/portal-login') || !preg_match(self::TOKEN, $notifyToken)) {
+                throw new InvalidArgumentException('Ungültige Kopplung für Portalbenachrichtigungen.');
+            }
+            $fields = ['notify_uri' => substr($expectedCallback, 0, -strlen('portal-login')) . 'portal-sync',
+                'notify_token' => $notifyToken];
+        }
+        $reply = $this->api('connection', $fields);
         if (($reply['version'] ?? null) !== 1) {
             throw new RuntimeException('Die Kopplung benötigt Portal-API v1.');
         }
@@ -58,13 +71,14 @@ final class Portal
             && (!is_string($brand['logo_url']) || self::httpsHost($brand['logo_url']) !== $this->host))) {
             throw new RuntimeException('Die Logo-Adresse gehört nicht zum Produktionsportal.');
         }
-        return [
+        $registered = $fields && ($reply['notify_uri'] ?? null) === $fields['notify_uri'];
+        return ['registered' => $registered, 'brand' => [
             'company_name' => $brand['company_name'],
             'primary_color' => strtolower($brand['primary_color']),
             'header_color' => strtolower($brand['header_color']),
             'theme' => $brand['theme'],
             'logo_url' => $brand['logo_url'],
-        ];
+        ]];
     }
 
     public function logo(?string $url): ?string

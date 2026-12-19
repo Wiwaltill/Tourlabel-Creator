@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/portal-sync.php';
+
 function checkRole(string $role): string
 {
     if (!isset(ROLES[$role])) {
@@ -138,11 +140,19 @@ function syncAccounts(PDO $db, array $config, array $accounts): void
 
 function updateConnection(PDO $db, array $config, Portal $client): void
 {
-    $brand = $client->verify(setting($db, 'base') . '/portal-login');
+    $subscription = portalSubscription($db, $config);
+    $connection = $client->connection(setting($db, 'base') . '/portal-login', $config['enabled'] ? $subscription['token'] : null);
+    $subscription['registered'] = $connection['registered'];
+    $subscription['retry_at'] = time() + 3600;
+    $brand = $connection['brand'];
     $logo = $config['use_brand'] ? $client->logo($brand['logo_url']) : null;
     $accounts = $client->accounts();
     $db->beginTransaction();
+    if ((setting($db, 'portal')['revision'] ?? null) !== $config['revision']) {
+        $db->exec("DELETE FROM settings WHERE key='portal_notice'");
+    }
     storeSetting($db, 'portal', $config);
+    storeSetting($db, 'portal_notify', $subscription);
     storeSetting($db, 'portal_brand', $brand);
     setImage($db, 'portal', $logo);
     storeSetting($db, 'brand_time', time());
@@ -170,44 +180,6 @@ function configurePortal(PDO $db, array $old): void
         }
     }
     updateConnection($db, $config, portalClient($config));
-}
-
-function refreshPortal(PDO $db, array $config, bool $team): void
-{
-    $design = $config['use_brand'] && setting($db, 'brand_time', 0) <= time() - 300;
-    $sync = $team && setting($db, 'synced', 0) <= time() - 60;
-    if (!$design && !$sync) {
-        return;
-    }
-    try {
-        $client = portalClient($config);
-        if ($design) {
-            $brand = $client->verify(setting($db, 'base') . '/portal-login');
-            $logo = $client->logo($brand['logo_url']);
-        }
-        if ($sync) {
-            $accounts = $client->accounts();
-        }
-        $db->beginTransaction();
-        if (setting($db, 'portal')['revision'] === $config['revision']) {
-            if ($design) {
-                storeSetting($db, 'portal_brand', $brand);
-                setImage($db, 'portal', $logo);
-                storeSetting($db, 'brand_time', time());
-            }
-            if ($sync) {
-                syncAccounts($db, $config, $accounts);
-            }
-        }
-        $db->commit();
-    } catch (Throwable) {
-        if ($db->inTransaction()) {
-            $db->rollBack();
-        }
-        if ($team) {
-            $_SESSION['flash'] = ['Portal nicht erreichbar. Die zuletzt geladene Liste bleibt sichtbar.', 'warning'];
-        }
-    }
 }
 
 function portalLogin(PDO $db, array $config, Portal $client, string $state, string $code): void
@@ -246,11 +218,13 @@ function currentUser(PDO $db, array $config, ?Portal $client = null): ?array
         return null;
     }
     // The services endpoint rechecks the grant, active status, ticket and client secret.
-    if (($_SESSION['checked'] ?? 0) <= time() - 60) {
+    $event = setting($db, 'portal_notice')['event'] ?? null;
+    if (($_SESSION['checked'] ?? 0) <= time() - 60 || ($_SESSION['grant_event'] ?? null) !== $event) {
         try {
             $client ??= portalClient($config);
             $_SESSION['services'] = $client->services($user['subject'], $_SESSION['ticket']);
             $_SESSION['checked'] = time();
+            $_SESSION['grant_event'] = $event;
         } catch (Throwable) {
             clearLogin();
             $_SESSION['flash'] = ['Portalzugriff nicht bestätigt. Bitte melde dich erneut an.', 'warning'];

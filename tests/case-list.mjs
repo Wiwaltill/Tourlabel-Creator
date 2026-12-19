@@ -11,13 +11,32 @@ test('duplicates increment only the final number and preserve its padding and se
     assert.equal(duplicateCaseName('Licht 9007199254740993'), 'Licht 9007199254740994');
 });
 
+test('duplicates pick the first gap after the source within the same series', () => {
+    const rows = [
+        { name: 'Kabel-013' }, { name: 'Kabel-010', printed: true },
+        { name: 'Kabel-011', can_edit: false }, { name: 'Kabel-011' },
+        { name: 'Rack-012' }, { name: 'Kabel 012' }, { name: 'Kabel-012 m' },
+    ];
+    assert.equal(duplicateCaseName('Kabel-009', rows), 'Kabel-012');
+    assert.equal(duplicateCaseName('Kabel-007', rows), 'Kabel-008');
+});
+
+test('occupied numbers ignore case, extra spaces and padding while keeping the original formatting', () => {
+    const rows = [{ name: '  BU\u0308HNE  2   Rack 10 ' }, { name: 'Bühne 2 Rack0011' }, { name: 'Bühne 3 Rack012' }];
+    assert.equal(duplicateCaseName('Bühne 2 Rack009', rows), 'Bühne 2 Rack012');
+    assert.equal(duplicateCaseName('099', [{ name: '100' }]), '101');
+    assert.equal(duplicateCaseName('Licht 9007199254740992', [{ name: 'Licht 9007199254740993' }]), 'Licht 9007199254740994');
+});
+
 test('duplicates of names without a trailing number retain the copy suffix', () => {
     assert.equal(duplicateCaseName('Kabelbox  '), 'Kabelbox (Kopie)');
     assert.equal(duplicateCaseName('XLR 10 m'), 'XLR 10 m (Kopie)');
+    assert.equal(duplicateCaseName('Rack', [{ name: 'Rack (Kopie)' }]), 'Rack (Kopie)');
 });
 
 test('duplicate names preserve the full suffix within the case input limit', () => {
     assert.equal(duplicateCaseName('A'.repeat(119) + '9'), 'A'.repeat(118) + '10');
+    assert.equal(duplicateCaseName('A'.repeat(119) + '9', [{ name: 'A'.repeat(118) + '10' }]), 'A'.repeat(118) + '11');
     assert.equal(duplicateCaseName('B'.repeat(111) + '🎤 Box'), 'B'.repeat(111) + ' (Kopie)');
     assert.throws(() => duplicateCaseName('9'.repeat(120)), /120 Zeichen/);
 });

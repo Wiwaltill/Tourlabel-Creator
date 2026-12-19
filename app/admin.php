@@ -13,6 +13,9 @@ function teamView(PDO $db, array $config, int $current): void {
             <p class="mb-0"><strong>Freelancer</strong> arbeiten mit eigenen und ausdrücklich freigegebenen Cases.</p>
             <?php if ($config): ?>
                 <hr><p>Die Freigabe zur Anmeldung erteilst du im Produktionsportal. Neue Portal-Konten starten als Freelancer.</p>
+                <?php if ($config['enabled']): ?>
+                    <p class="small text-body-secondary">Die Liste aktualisiert sich automatisch. Während du Konten bearbeitest, bleiben deine Eingaben erhalten.</p>
+                <?php endif ?>
                 <form method="post"><?php csrf('sync') ?><button class="btn btn-outline-secondary"><?= icon('arrow-repeat') ?> Freigaben abgleichen</button></form>
             <?php endif ?>
         </section>
@@ -26,7 +29,7 @@ function teamView(PDO $db, array $config, int $current): void {
                 <div><button class="btn btn-primary"><?= icon('person-plus') ?> Konto anlegen</button></div>
             </form>
         </details>
-        <section class="card card-body">
+        <section class="card card-body" id="portal-directory">
             <h2 class="h5">Konten (<?= count($members) ?>)</h2>
             <?php foreach ($members as $member):
                 $sso = $member['issuer'] !== null;
@@ -160,6 +163,13 @@ function systemView(PDO $db, array $brand, array $config): void {
                 <?php if ($config): ?><span class="badge <?= $config['enabled'] ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $config['enabled'] ? 'Aktiv' : 'Verbunden' ?></span><?php endif ?>
             </h2>
             <p>Lege unter „System → Dienste koppeln“ im Produktionsportal einen Dienst an. Gib dort unter „Team“ die gewünschten Konten frei und übernimm anschließend die drei Kopplungswerte.</p>
+            <?php if (!empty($config['enabled'])): ?>
+                <p class="small text-body-secondary">
+                    <?= !empty(setting($db, 'portal_notify')['registered'])
+                        ? 'Automatischer Kontenabgleich aktiv. Das Portal hat die Adresse für Änderungsmeldungen bestätigt.'
+                        : 'Die Konten werden beim Seitenaufruf abgeglichen. Die Bestätigung der Adresse für Änderungsmeldungen steht noch aus.' ?>
+                </p>
+            <?php endif ?>
             <div class="bg-body-tertiary rounded p-3 mb-3 text-break">
                 <div class="small text-body-secondary">Startadresse</div>
                 <div class="mb-2 user-select-all"><?= esc(setting($db, 'base')) ?>/</div>
@@ -218,7 +228,7 @@ function sharingView(PDO $db, array $case, array $grants): void {
     $recipients = query($db, "SELECT id,name,username FROM users WHERE active=1 AND role='freelancer' AND id<>? ORDER BY name", [$case['creator_id']])->fetchAll(); ?>
     <a href="index.php?case=<?= $case['id'] ?>" class="text-decoration-none"><?= icon('arrow-left') ?> Zurück zum Case</a>
     <h1 class="h3 my-4">Freigaben für „<?= esc($case['name']) ?>“</h1>
-    <div class="card card-body">
+    <div class="card card-body" id="portal-directory">
         <p>Admins und Nutzer haben automatisch Zugriff. Für Freelancer kannst du Lesen und PDF-Export oder zusätzlich die Bearbeitung freigeben.</p>
         <?php if (!$recipients): ?>
             <p class="mb-0 text-body-secondary">Es gibt keine weiteren aktiven Freelancer.</p>

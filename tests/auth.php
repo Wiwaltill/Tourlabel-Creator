@@ -55,10 +55,14 @@ $subject = ['sub' => '42', 'name' => 'Alex', 'username' => 'alex'];
 $expires = time() + 1800;
 $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
 $granted = true;
-$transport = static function (string $url) use ($config, $issuer, $base, $expires, $png, &$subject, &$granted): array {
+$notify = false;
+$failAccounts = false;
+$failLogo = false;
+$transport = static function (string $url) use ($config, $issuer, $base, $expires, $png, &$subject, &$granted,
+    &$notify, &$failAccounts, &$failLogo): array {
     $logo = 'https://portal.example.org/brand-logo.php';
     if ($url === $logo) {
-        return [200, $png];
+        return [$failLogo ? 503 : 200, $png];
     }
     parse_str(parse_url($url, PHP_URL_QUERY), $params);
     $id = ['issuer' => $issuer, 'client_id' => $config['client_id']];
@@ -69,9 +73,13 @@ $transport = static function (string $url) use ($config, $issuer, $base, $expire
     if (!$granted && $params['api'] === 'v1/services') {
         return [403, '{"error":"invalid_services_ticket"}'];
     }
+    if ($failAccounts && $params['api'] === 'v1/accounts') {
+        return [503, ''];
+    }
     $reply = match ($params['api']) {
         'v1' => $discovery,
         'v1/connection' => $id + ['version' => 1, 'redirect_uri' => $base . '/portal-login',
+            'notify_uri' => $notify ? $base . '/portal-sync' : null,
             'branding' => ['company_name' => 'Portal GmbH', 'logo_url' => $logo,
                 'primary_color' => '#0c62ab', 'header_color' => '#2e3b40', 'theme' => 'dark']],
         'v1/accounts' => $id + ['accounts' => $granted ? [$subject + ['is_admin' => 1]] : []],
@@ -96,6 +104,49 @@ setImage($db, 'print', $png);
 check(branding($db)['print_logo'] === 'print' && branding($db)['logo'] === 'portal', 'Print override changed the portal logo');
 setImage($db, 'print', null);
 check(setting($db, 'granted') === ['42'], 'Grant not imported');
+// Portals without notifications must still work, even inside the normal one-minute cache.
+check(!setting($db, 'portal_notify')['registered'], 'Unsupported notifications shown as active');
+$granted = false;
+refreshPortal($db, $config, true, $client);
+check(setting($db, 'granted') === [], 'Directory did not refresh inside cache interval');
+$granted = true;
+$failLogo = true;
+storeSetting($db, 'brand_time', 0);
+refreshPortal($db, $config, true, $client);
+check(setting($db, 'granted') === ['42'], 'Logo failure blocked new grants');
+$failLogo = false;
+$notify = true;
+updateConnection($db, $config, $client);
+$subscription = setting($db, 'portal_notify');
+check($subscription['registered'] && $subscription['token'] !== $config['key'], 'Missing notification registration');
+$token = $subscription['token'];
+$notice = ['issuer' => $issuer, 'client_id' => $config['client_id'], 'event' => str_repeat('d', 64)];
+denied(fn() => receivePortalNotice($db, $config['key'], json_encode($notice)));
+foreach ([['issuer' => 'https://other.example.org'], ['client_id' => str_repeat('1', 64)], ['event' => 'bad']] as $invalid) {
+    denied(fn() => receivePortalNotice($db, $token, json_encode($invalid + $notice)));
+}
+check(setting($db, 'portal_notice') === null, 'Invalid events changed the account cache');
+check(receivePortalNotice($db, $token, json_encode($notice)), 'Notification was lost');
+$failAccounts = true;
+refreshPortal($db, $config, false, $client);
+check(setting($db, 'portal_notice')['pending'] && setting($db, 'granted') === ['42'], 'Failed pull lost grants or pending refresh');
+$failAccounts = false;
+refreshPortal($db, $config, false, $client);
+check(!setting($db, 'portal_notice')['pending'], 'The next visit did not retry the pending notice');
+// A newer event arriving during an accounts request must survive the older response.
+$newer = ['event' => str_repeat('f', 64)] + $notice;
+$delayed = new Portal($issuer, $config['client_id'], $config['key'],
+    static function (string $url) use ($db, $token, $newer, $transport): array {
+        if (str_ends_with($url, 'v1/accounts')) {
+            receivePortalNotice($db, $token, json_encode($newer));
+        }
+        return $transport($url);
+    });
+$granted = false;
+denied(fn() => pullPortalAccounts($db, $config, $delayed));
+check(setting($db, 'portal_notice')['pending'] && setting($db, 'granted') === ['42'], 'Older response won a race');
+$granted = true;
+refreshPortal($db, $config, false, $client);
 $login();
 $user = currentUser($db, $config, $client);
 check($user['role'] === 'freelancer' && $user['id'] !== $admin['id'] && !$user['password_hash'], 'Unsafe portal provisioning');
@@ -112,10 +163,18 @@ $login();
 $renamed = currentUser($db, $config, $client);
 check($renamed['id'] === $user['id'] && $renamed['name'] === 'Alex Neu' && $renamed['role'] === 'admin', 'Identity or local role lost');
 $granted = false;
-updateConnection($db, $config, $client);
-$_SESSION['checked'] = time() - 61;
+$notice['event'] = str_repeat('e', 64);
+receivePortalNotice($db, $token, json_encode($notice));
+refreshPortal($db, $config, false, $client);
+check($_SESSION['checked'] > time() - 60, 'Expected a recently checked ticket');
 check(setting($db, 'granted') === [] && currentUser($db, $config, $client) === null, 'Revoked session still active');
 check(!isset($_SESSION['ticket']) && !isset($_SESSION['avatar']), 'Private data left after logout');
+$granted = true;
+$login();
+check(currentUser($db, $config, $client) !== null, 'Re-granted account could not sign in');
+$granted = false;
+$_SESSION['checked'] = time() - 61;
+check(currentUser($db, $config, $client) === null, 'Missed notice bypassed periodic session check');
 $granted = true;
 updateAccount($db, $user['id'], 'user', false, '');
 updateConnection($db, $config, $client);
@@ -124,6 +183,8 @@ updateAccount($db, $user['id'], 'user', true, '');
 $login();
 $off = ['enabled' => false, 'use_brand' => false, 'revision' => 'two'] + $config;
 updateConnection($db, $off, $client);
+denied(fn() => receivePortalNotice($db, $token, json_encode($notice)));
+check(setting($db, 'portal_notice') === null, 'Obsolete connection retained events');
 check(currentUser($db, $off, $client) === null && branding($db)['print_owner'] === 'Lokale Firma', 'Local fallback failure');
 check(branding($db)['primary_color'] === DEFAULT_BRAND['primary_color'] && branding($db)['theme'] === DEFAULT_BRAND['theme'],
     'Portal design overwrote local settings');

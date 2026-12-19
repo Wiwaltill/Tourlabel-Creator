@@ -100,6 +100,8 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
         <script type="module" src="assets/editor.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/editor.mjs') ?>"></script>
     <?php elseif ($page === 'import'): ?>
         <script type="module" src="assets/import.mjs"></script>
+    <?php elseif (in_array($page, ['team', 'share'], true) && !empty($config['enabled'])): ?>
+        <script type="module" src="assets/portal-directory.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/portal-directory.mjs') ?>"></script>
     <?php endif ?>
     <?php if ($page === 'system' || ($admin && $page === 'cases')): ?>
         <script type="module" src="assets/logo-upload.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/logo-upload.mjs') ?>"></script>

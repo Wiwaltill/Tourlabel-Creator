@@ -24,6 +24,8 @@ function handlePost(PDO $db, Cases $cases, array $user, array $config, string $a
     $id = (int)rawPost('id');
     $version = (int)rawPost('version');
     switch ($action) {
+        case 'numbered_names':
+            respond(['names' => $cases->numberedNames()]);
         case 'save':
             $data = $_POST;
             if (array_key_exists('items', $data)) {
@@ -114,14 +116,11 @@ function handlePost(PDO $db, Cases $cases, array $user, array $config, string $a
             if (!$config) {
                 throw new DomainException('Bitte verbinde zuerst das Produktionsportal.');
             }
-            $accounts = portalClient($config)->accounts();
-            $db->beginTransaction();
-            syncAccounts($db, $config, $accounts);
-            $db->commit();
+            pullPortalAccounts($db, $config, portalClient($config));
             redirect('index.php?page=team', 'Freigaben abgeglichen.');
         case 'disconnect':
             $db->beginTransaction();
-            $db->exec("DELETE FROM settings WHERE key IN ('portal','portal_brand','brand_time','synced','granted')");
+            $db->exec("DELETE FROM settings WHERE key IN ('portal','portal_brand','brand_time','synced','granted','portal_notify','portal_notice')");
             setImage($db, 'portal', null);
             $db->commit();
             redirect('index.php?page=system', 'Kopplung entfernt.');

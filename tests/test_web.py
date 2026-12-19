@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import struct
 import subprocess
 import tempfile
@@ -233,6 +234,11 @@ def selection(rows):
 
 
 def exercise_bulk(admin, crew, staff):
+    def numbered_names(client):
+        names = json.loads(client.request(action='numbered_names'))['names']
+        assert all(set(row) == {'name'} for row in names)
+        return {row['name'] for row in names}
+
     def bulk(client, action, rows, status=200):
         result = json.loads(client.request(action=action, cases=selection(rows), status=status))
         if status == 200:
@@ -247,7 +253,7 @@ def exercise_bulk(admin, crew, staff):
 
     original = admin.cases()
     history = admin.cases(archived=True)
-    staff.request(action='save', name='Koffer A', items='[]')
+    staff.request(action='save', name='Koffer A1', items='[]')
     crew.request(action='save', name='Koffer B', items='[]')
     active = admin.cases()
     pair = active[-2:]
@@ -277,10 +283,15 @@ def exercise_bulk(admin, crew, staff):
     bulk(crew, 'bulk_unprinted', [edited])
     pair = admin.cases()[-2:]
     assert pair[0]['printed'] is True and pair[1]['printed'] is False
+    names = {'Koffer A1', 'Koffer B2'}
+    assert numbered_names(admin) & names == names
+    assert numbered_names(crew) & names == {'Koffer B2'}
 
     bulk(admin, 'bulk_archive', pair)
     archived = admin.cases(archived=True)
     assert admin.cases() == original and archived[:-2] == history
+    assert numbered_names(admin) & names == names
+    assert numbered_names(crew) & names == {'Koffer B2'}
     for old, new in zip(pair, archived[-2:]):
         assert new['id'] == old['id'] and new['archived'] and new['version'] == old['version'] + 1
         assert new['printed'] is old['printed']
@@ -300,6 +311,47 @@ def exercise_bulk(admin, crew, staff):
     assert admin.cases(archived=True) == latest
     bulk(admin, 'bulk_delete', latest[-2:])
     assert admin.cases() == original and admin.cases(archived=True) == history
+    assert numbered_names(admin).isdisjoint(names)
+
+
+def exercise_portal_notice(base, root):
+    # Simulate the web server's HTTPS flag only in the temporary site's test entry point.
+    (root / 'public' / 'notify-test.php').write_text(
+        "<?php $_SERVER['HTTPS'] = 'on'; require __DIR__ . '/portal-sync.php';")
+    issuer, client, token = 'https://portal.example.org/', 'a' * 64, 'b' * 64
+    event = dict(issuer=issuer, client_id=client, event='c' * 64)
+    portal = dict(issuer=issuer, client_id=client, enabled=True, revision='test')
+    subscription = dict(token=token, revision='test', registered=True)
+    db = sqlite3.connect(root / 'storage' / 'tourlabels.sqlite', isolation_level=None)
+    db.executemany('INSERT INTO settings(key,value) VALUES (?,?)',
+                   [('portal', json.dumps(portal)), ('portal_notify', json.dumps(subscription))])
+    members = db.execute('SELECT id,role,active FROM users ORDER BY id').fetchall()
+    opener = build_opener()
+
+    def send(status, route='notify-test.php', key=token, data=event, mime='application/json'):
+        request = Request(base + route, json.dumps(data).encode(), {'Content-Type': mime, 'X-Portal-Notify': key})
+        try:
+            response = opener.open(request, timeout=5)
+        except HTTPError as exc:
+            response = exc
+        with response:
+            assert response.status == status and not response.read()
+            assert 'Set-Cookie' not in response.headers
+
+    Client(base).request('portal-sync.php', status=405)
+    send(403, route='portal-sync.php')
+    send(415, mime='text/plain')
+    send(403, key='d' * 64)
+    send(403, data=dict(event, issuer='https://other.example.org/'))
+    send(403, data=dict(event, client_id='f' * 64))
+    send(403, data=dict(event, event='invalid'))
+    assert not db.execute("SELECT value FROM settings WHERE key='portal_notice'").fetchone()
+    send(202)
+    send(202)
+    notice = db.execute("SELECT value FROM settings WHERE key='portal_notice'").fetchone()
+    assert json.loads(notice[0]) == {'event': event['event'], 'pending': True}
+    assert db.execute('SELECT id,role,active FROM users ORDER BY id').fetchall() == members
+    db.close()
 
 
 def exercise(base):
@@ -370,6 +422,7 @@ if __name__ == '__main__':
                             raise
                         time.sleep(.1)
                 exercise(base)
+                exercise_portal_notice(base, root)
                 log.seek(0)
                 assert not re.search(r'PHP (Warning|Notice|Fatal error|Deprecated)', log.read())
                 print('Installation, HTTP permissions, validation and persistence OK')

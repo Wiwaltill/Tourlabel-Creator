@@ -3,7 +3,7 @@ import { setupItems, setItems, readItems } from './items.mjs';
 import { itemText, postForm } from './forms.mjs';
 import { categorySuggestions, suggestionKey } from './template-search.mjs';
 import { enableSuggestions } from './template-suggestions.mjs';
-import { caseList, bulkPlan, duplicateCaseName, ownerKey, ownerOptions } from './case-list.mjs?v=duplicate-number';
+import { caseList, bulkPlan, duplicateCaseName, ownerKey, ownerOptions } from './case-list.mjs?v=free-number';
 import { downloadPdf, printStatusPlan } from './print-job.mjs';
 
 const byId = id => document.getElementById(id);
@@ -244,13 +244,31 @@ window.addEventListener('beforeunload', event => {
     }
 });
 byId('new')?.addEventListener('click', () => openItem(blank));
-byId('duplicate')?.addEventListener('click', () => {
+byId('duplicate')?.addEventListener('click', async () => {
+    if (busy) return;
     const copy = { ...blank, ...draft() };
+    const fieldset = form.querySelector('fieldset');
     try {
-        copy.name = duplicateCaseName(copy.name);
+        let names = [];
+        if (/\d$/.test(copy.name.trimEnd())) {
+            busy = true;
+            fieldset.disabled = true;
+            byId('cancel').disabled = true;
+            updateSelection();
+            const data = new FormData();
+            data.set('csrf', fields.namedItem('csrf').value);
+            data.set('action', 'numbered_names');
+            names = (await postForm(data)).names;
+        }
+        copy.name = duplicateCaseName(copy.name, names);
     } catch (error) {
         feedback('error', error.message);
         return;
+    } finally {
+        busy = false;
+        byId('cancel').disabled = false;
+        fieldset.disabled = !current.can_edit;
+        updateSelection();
     }
     openItem(blank, copy);
 });

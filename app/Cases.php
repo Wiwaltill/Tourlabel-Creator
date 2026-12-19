@@ -156,6 +156,14 @@ final class Cases
         return array_map(self::asCase(...), $query->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    // Include visible archived names and changes made since the editor was opened.
+    public function numberedNames(): array
+    {
+        $query = $this->db->prepare('SELECT name FROM (' . self::VISIBLE . ") WHERE name GLOB '*[0-9]'");
+        $query->execute(['viewer' => $this->viewer]);
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function get(int $id): array
     {
         $query = $this->db->prepare(self::VISIBLE . ' AND c.id = :id');

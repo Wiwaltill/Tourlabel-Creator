@@ -22,11 +22,14 @@ Für eine separate lokale Testinstallation genügt im Projektordner `php -S 127.
 4. Unter **Team** dem eigenen Portalkonto die passende Rolle zuweisen. Das erste lokale Administratorkonto bleibt als Notfallzugang erhalten. Durch die Kopplung werden gleichnamige lokale Konten und Portalkonten nicht zusammengelegt.
 5. Die Dienstekachel im Portal in einem zweiten Browserfenster prüfen. Bei aktivem SSO startet der normale Einstieg direkt die Portalanmeldung. Die lokale Anmeldung bleibt unter `index.php?page=login&local=1` erreichbar.
 
-Apache 2.4 benötigt `mod_rewrite` und die Freigabe der Regeln in `public/.htaccess`. Bei Nginx den Callback intern auf den PHP-Einstieg abbilden, beispielsweise im Domainstamm mit folgender Regel und der bestehenden PHP-FPM-Konfiguration.
+Apache 2.4 benötigt `mod_rewrite` und die Freigabe der Regeln in `public/.htaccess`. Beim Aktualisieren auch diese versteckte Datei und `public/portal-sync.php` übertragen. Bei Nginx beide Routen intern auf die PHP-Einstiege abbilden, beispielsweise im Domainstamm mit den folgenden Regeln und der bestehenden PHP-FPM-Konfiguration.
 
 ```nginx
 location = /portal-login {
     rewrite ^ /portal-login.php last;
+}
+location = /portal-sync {
+    rewrite ^ /portal-sync.php last;
 }
 ```
 
@@ -34,7 +37,15 @@ Bei einer Unterordnerinstallation beide Pfade um den Unterordner ergänzen. Quer
 
 Die Kopplung verwendet **Produktionsportal API v1**. Vor dem Speichern prüft die App Discovery, Aussteller, Dienst-ID und Rücksprungadresse. Auch zur Schlüsselrotation dient das Formular unter System. Eine Änderung der Portal-Adresse oder Dienst-ID erfordert eine neue Schlüsseleingabe. Bei einem Ausfall lässt sich die Kopplung mit dem lokalen Admin auch ohne Portalverbindung entfernen.
 
-Portalidentitäten werden über Aussteller und unveränderliche Konto-ID zugeordnet. Neue Freigaben werden beim Anmelden und beim Aufruf von Team übernommen. Der automatische Teamabgleich läuft höchstens einmal pro Minute. Die eigene Rolle wird in der App verwaltet. Die App prüft die Portalfreigabe bei weiteren Anfragen nach spätestens 60 Sekunden erneut. Ein Entzug oder eine fehlgeschlagene Bestätigung beendet die SSO-Sitzung. Sitzungen laufen höchstens acht Stunden. Die Abmeldung betrifft nur diese Installation.
+### Automatischer Kontenabgleich
+
+Bei einer bestehenden aktiven SSO-Kopplung registriert Tourlabel Creator beim ersten angemeldeten Seitenaufruf nach dem Update automatisch die Adresse `/portal-sync`. Unter **System → Single Sign-on** siehst du, ob das Portal die Adresse bestätigt hat. Du brauchst weder den Kopplungsschlüssel erneut einzugeben noch einen Cronjob einzurichten.
+
+Das Produktionsportal meldet Änderungen per HTTPS. Die App bestätigt den Empfang und ruft die aktuelle Kontenliste separat vom Portal ab. Mit PHP-FPM geschieht das direkt nach der Antwort, sonst beim nächsten angemeldeten Seitenaufruf. Auch ohne Änderungsmeldung fragt die App beim Öffnen von **Team** und **Freigaben** die aktuelle Liste ab. Bei anderen angemeldeten Seitenaufrufen prüft sie nach 60 Sekunden erneut. Bei einem Ausfall bleibt der letzte erfolgreiche Stand erhalten.
+
+Offene Team- und Freigabeseiten aktualisieren die Liste bei der Rückkehr in den Tab und prüfen sie alle 15 Sekunden, solange der Tab sichtbar ist. Während du Rollen, Passwörter oder Freigaben bearbeitest, pausiert die Aktualisierung der Anzeige. **Freigaben abgleichen** bleibt als manuelle Option verfügbar.
+
+Die Zuordnung erfolgt über Aussteller und unveränderliche Konto-ID. Lokal vergebene Rollen und gesperrte Konten bleiben erhalten. Die App überprüft eine laufende Portalsitzung bei der nächsten Anfrage nach einer Änderungsmeldung, ansonsten nach spätestens 60 Sekunden bei weiterer Nutzung. Ein Entzug oder eine fehlgeschlagene Bestätigung beendet die SSO-Sitzung. Sitzungen laufen höchstens acht Stunden. Die Abmeldung betrifft nur diese Installation.
 
 ## Rollen und Freigaben
 
@@ -55,7 +66,7 @@ Wie im Stromplaner starten neue Portal-Konten als **Freelancer**. Ein Admin kann
 - Zum Sortieren eine Position links am Griff ziehen oder den Griff mit der Tabulatortaste auswählen und die Pfeiltasten ↑ und ↓ verwenden. Mit **Esc** lässt sich das Ziehen abbrechen. Die Reihenfolge gilt auch für die Druckvorschau und die PDFs.
 - Unter **Vorlagen** eine häufig verwendete Position suchen und einfügen, etwa ein Kaltgerätekabel. Alle mit Bearbeitungsrecht können die eingefügte Kopie anpassen. Admins können über das Lesezeichen neben einer Position oder über **Vorlagen → Neu** eigene Vorlagen fürs Team anlegen. Änderungen und Löschungen im Vorlagenkatalog lassen bereits eingefügte Positionen unverändert.
 - **Speichern** übernimmt den Stand in die Datenbank. Wenn zwischenzeitlich jemand anderes das Case geändert hat, bleibt der eigene Entwurf sichtbar und die App meldet den Konflikt.
-- **… → Duplizieren** erstellt einen Entwurf und erhöht die Zahl am Ende des Namens um eins. Aus „Kabel-009“ wird „Kabel-010“. Ohne Zahl am Ende erhält der Name den Zusatz „ (Kopie)“.
+- **… → Duplizieren** schlägt die nächste freie Zahl am Ende des Namens vor. Sind „Kabel-010“, „Kabel-011“ und „Kabel-013“ bereits vergeben, wird aus „Kabel-009“ der Entwurf „Kabel-012“. Die Prüfung berücksichtigt alle für dich sichtbaren Cases einschließlich Archiv, unabhängig von Filtern und Owner. „Rack 2“ und „Rack 002“ belegen dieselbe Nummer. Ohne Zahl am Ende erhält der Name den Zusatz „ (Kopie)“.
 - In der Liste und im Archiv ist **Zuletzt hinzugefügt** voreingestellt. Du kannst auch **Zuerst hinzugefügt** oder die Sortierung nach Namen wählen. Der Browser merkt sich deine Auswahl. Sie gilt auch für die Reihenfolge im PDF-Dialog. Bearbeiten und Wiederherstellen ändern die ursprüngliche Anlegereihenfolge nicht.
 - Der Schalter **Gedruckt** neben **Einzel-PDF** speichert den Druckstatus sofort für das Team. Dafür brauchst du Bearbeitungsrechte und einen gespeicherten Stand. Vorhandene Cases starten beim Update als **Offen**, ebenso neue Cases, Kopien und Importe. Bearbeiten und Archivieren lassen den Status unverändert.
 - **Beim Export als gedruckt markieren** ist bei jedem Einzel- und Sammelexport vorausgewählt, wenn du den Status ändern kannst. Sobald der PDF-Download startet, markiert die App die exportierten offenen Cases mit Bearbeitungsrecht jeweils einmal. Ungespeicherte Einzelentwürfe und archivierte Cases behalten ihren Status.

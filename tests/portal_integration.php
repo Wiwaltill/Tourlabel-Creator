@@ -6,6 +6,7 @@ namespace TourlabelPortalIntegration;
 use Closure;
 use DomainException;
 use LogicException;
+use PDO;
 use Portal;
 use ProductionPortal as Sso;
 use RuntimeException;
@@ -21,7 +22,8 @@ if (!$root || !is_file($root . '/src/connected-api.php')) {
     echo "SKIP: Set SSO_ROOT to a Produktionsportal checkout.\n";
     exit(0);
 }
-require_once __DIR__ . '/../app/Portal.php';
+require_once __DIR__ . '/../app/core.php';
+require_once __DIR__ . '/../app/auth.php';
 foreach (['local', 'settings', 'profile', 'email', 'connected-services', 'connected-api'] as $module) {
     require_once $root . '/src/' . $module . '.php';
 }
@@ -63,6 +65,49 @@ function denied(Closure $operation, int $status): void
         return;
     }
     throw new LogicException('An invalid grant was accepted');
+}
+
+function checkNotifications(PDO $db, Portal $portal, string $base, string $issuer, array $credentials): void
+{
+    // Upgrade an existing connection without resaving it or opening the team page.
+    $labels = dbOpen(':memory:');
+    initialize($labels, $base, 'Test', 'Admin', 'admin@example.org', 'local test password');
+    $config = ['issuer' => $issuer, 'client_id' => $credentials['id'], 'key' => $credentials['secret'],
+        'enabled' => true, 'use_brand' => false, 'revision' => 'existing'];
+    storeSetting($labels, 'portal', $config);
+    storeSetting($labels, 'synced', time());
+    storeSetting($labels, 'granted', []);
+    refreshPortal($labels, $config, false, $portal);
+
+    $change = static function (array $users) use ($db, $labels, $portal, $config, $base, $issuer): void {
+        Sso\saveConnectedServiceAccess($db, ['client_id' => $config['client_id'], 'users' => $users]);
+        $notice = null;
+        // Intercept the real portal dispatcher instead of making an external HTTP request.
+        Sso\dispatchConnectedNotifications($db, $issuer, static function (array $row, string $issuer) use (&$notice): bool {
+            $notice = $row + ['issuer' => $issuer];
+            return true;
+        });
+        check($notice !== null && $notice['url'] === $base . '/portal-sync', 'Missing or misplaced portal notification');
+        check(Sso\validToken($notice['token']) && $notice['token'] !== $config['key'], 'Expected a separate notification token');
+        $body = json_encode(['issuer' => $notice['issuer'], 'client_id' => $notice['client_id'],
+            'event' => $notice['event']], JSON_THROW_ON_ERROR);
+        $before = setting($labels, 'granted');
+        check(receivePortalNotice($labels, $notice['token'], $body), 'New portal event ignored');
+        check(setting($labels, 'granted') === $before, 'Notification changed grants before the accounts request');
+        refreshPortal($labels, setting($labels, 'portal'), false, $portal);
+        check(setting($labels, 'granted') === $users, 'New grant or revocation missed during the cache interval');
+        check(!receivePortalNotice($labels, $notice['token'], $body), 'Duplicate portal event queued again');
+    };
+
+    $change(['1']);
+    $member = query($labels, 'SELECT * FROM users WHERE issuer=? AND subject=?', [$issuer, '1'])->fetch();
+    check($member && $member['name'] === 'Alex Müller' && $member['active'] && $member['role'] === 'freelancer',
+        'Newly granted account was not provisioned with local defaults');
+    updateAccount($labels, $member['id'], 'user', false, '');
+    $change([]);
+    $change(['1']);
+    $updated = query($labels, 'SELECT * FROM users WHERE id=?', [$member['id']])->fetch();
+    check($updated && !$updated['active'] && $updated['role'] === 'user', 'Grant restored a locally disabled account or reset its role');
 }
 
 umask(0077);
@@ -126,6 +171,9 @@ try {
     check($portal->accounts() === [], 'Grant removal');
     denied(fn() => $portal->services('1', $ticket), 403);
     denied(fn() => $portal->avatar('1', $ticket), 403);
+    if (function_exists('ProductionPortal\\dispatchConnectedNotifications')) {
+        checkNotifications($db, $portal, rtrim($url, '/'), $config['portal_url'], $credentials);
+    }
     Sso\changeConnectedServiceKey($db, $id, false);
     denied(fn() => $portal->accounts(), 401);
 } finally {

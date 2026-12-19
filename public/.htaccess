@@ -4,6 +4,7 @@ DirectoryIndex index.php
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteRule ^portal-login/?$ portal-login.php [L]
+  RewriteRule ^portal-sync/?$ portal-sync.php [L]
 </IfModule>
 <IfModule mod_mime.c>
   AddType text/javascript .mjs

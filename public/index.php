@@ -16,7 +16,7 @@ $page = value($_GET, 'page') ?: 'cases';
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $action = $post ? value($_POST, 'action') : '';
 $json = in_array($action, [
-    'save', 'archive', 'restore', 'delete', 'bulk_archive', 'bulk_restore', 'bulk_delete',
+    'save', 'numbered_names', 'archive', 'restore', 'delete', 'bulk_archive', 'bulk_restore', 'bulk_delete',
     'bulk_printed', 'bulk_unprinted', 'import_pdf', 'save_template', 'delete_template', 'create_owner_profile',
 ], true);
 
@@ -86,10 +86,6 @@ try {
     if (in_array($page, ['team','system','import'], true) && $user['role'] !== 'admin') {
         throw new DomainException('Diese Seite ist nur für Administratoren verfügbar.');
     }
-    if ($config) {
-        refreshPortal($db, $config, $page === 'team');
-    }
-    $brand = branding($db);
     $user['avatar'] = $user['issuer'] !== null
         ? !empty($_SESSION['avatar'])
         : (bool)query($db, 'SELECT 1 FROM images WHERE key=?', ['avatar' . $user['id']])->fetchColumn();
@@ -105,6 +101,11 @@ try {
             throw new DomainException('Reaktiviere das Case vor dem Bearbeiten der Freigaben.');
         }
     }
+    if ($config) {
+        $directory = in_array($page, ['team', 'share'], true);
+        refreshPortal($db, $config, $directory && ($_SERVER['HTTP_X_DIRECTORY_REFRESH'] ?? '') !== 'poll');
+    }
+    $brand = branding($db);
     ob_start();
     top($titles[$page], $page, $brand, $user, $config);
     match ($page) {
