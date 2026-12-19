@@ -38,12 +38,13 @@ class Client:
                 self.csrf = token[1]
             return text
 
-    def library(self):
-        data = re.search(r'id="library">([^<]+)</script>', self.request())
+    def library(self, archived=False):
+        route = 'index.php?page=archive' if archived else ''
+        data = re.search(r'id="library">([^<]+)</script>', self.request(route))
         return json.loads(data[1])
 
-    def cases(self):
-        return self.library()['cases']
+    def cases(self, archived=False):
+        return self.library(archived)['cases']
 
 
 def exercise_items(admin, crew, staff):
@@ -103,6 +104,56 @@ def exercise_items(admin, crew, staff):
     assert staff.cases()[0]['contents'] == '- 1x Prüfgerät\n- 7x XLR 10 m'
 
 
+def exercise_bulk(admin, crew, staff):
+    def selection(rows):
+        return json.dumps([{'id': row['id'], 'version': row['version']} for row in rows])
+
+    def bulk(client, action, rows, status=200):
+        result = json.loads(client.request(action=action, cases=selection(rows), status=status))
+        if status == 200:
+            assert result['count'] == len(rows) and result['message']
+        else:
+            assert result['error']
+
+    original = admin.cases()
+    history = admin.cases(archived=True)
+    staff.request(action='save', name='Koffer A', items='[]')
+    crew.request(action='save', name='Koffer B', items='[]')
+    active = admin.cases()
+    pair = active[-2:]
+    first, second = staff.cases()[-2:]
+    assert first['can_manage'] and second['can_edit'] and not second['can_manage']
+
+    # A permitted first change must be rolled back if the next case is off limits.
+    admin.request(action='bulk_archive', cases=selection(pair), csrf='wrong', status=403)
+    bulk(staff, 'bulk_archive', pair, 422)
+    bulk(crew, 'bulk_archive', pair[::-1], 422)
+    bulk(admin, 'bulk_delete', pair, 422)
+    bulk(admin, 'bulk_archive', [], 422)
+    bulk(admin, 'bulk_archive', [first, first], 422)
+    assert admin.cases() == active and admin.cases(archived=True) == history
+
+    bulk(admin, 'bulk_archive', pair)
+    archived = admin.cases(archived=True)
+    assert admin.cases() == original and archived[:-2] == history
+    for old, new in zip(pair, archived[-2:]):
+        assert new['id'] == old['id'] and new['archived'] and new['version'] == old['version'] + 1
+    bulk(staff, 'bulk_restore', archived[-2:], 422)
+    bulk(admin, 'bulk_restore', archived[-2:])
+    restored = admin.cases()[-2:]
+    assert [row['id'] for row in restored] == [row['id'] for row in pair]
+    assert admin.cases(archived=True) == history
+
+    bulk(admin, 'bulk_archive', restored)
+    latest = admin.cases(archived=True)
+    bulk(staff, 'bulk_delete', latest[-2:], 422)
+    # The second version is stale after the restore and second archive.
+    bulk(admin, 'bulk_delete', [latest[-2], archived[-1]], 422)
+    assert admin.cases(archived=True) == latest
+    bulk(admin, 'bulk_delete', latest[-2:])
+    assert admin.cases() == original and admin.cases(archived=True) == history
+
+
 def exercise(base):
     admin, crew = Client(base), Client(base)
     assert 'einrichten' in admin.request()
@@ -139,6 +190,7 @@ def exercise(base):
     staff.request()
     staff.request(action='login', email='team@example.org', password=PASSWORD)
     exercise_items(admin, crew, staff)
+    exercise_bulk(admin, crew, staff)
     assert 'Anmelden' in admin.request(action='logout')
     assert 'id="library"' not in admin.request()
 

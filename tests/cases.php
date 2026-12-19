@@ -110,6 +110,41 @@ $alex->delete($id, 10);
 denied(fn() => $admin->get($id));
 check($db->query('SELECT COUNT(*) FROM case_grants')->fetchColumn() === 0, 'cascaded grants');
 
+// Bulk operations use the exact selection, including its original versions.
+$before = $admin->listing();
+$owned = $alex->save(['name' => 'Rack A']);
+$shared = $chris->save(['name' => 'Rack B']);
+$alex->share($owned, 1, [4 => 'view']);
+$chris->share($shared, 1, [3 => 'edit']);
+$selection = [['id' => $owned, 'version' => 2], ['id' => $shared, 'version' => 2]];
+denied(fn() => $admin->bulk('unknown', $selection));
+denied(fn() => $admin->bulk('archive', []));
+denied(fn() => $admin->bulk('archive', [1 => $selection[0]]));
+foreach ([null, [], ['id' => $shared], ['version' => 2], ['id' => true, 'version' => 2],
+          ['id' => $shared, 'version' => 0], ['id' => (string)$owned, 'version' => 3],
+          ['id' => $shared, 'version' => 1], ['id' => 99999, 'version' => 1]] as $invalid) {
+    denied(fn() => $admin->bulk('archive', [$selection[0], $invalid]));
+}
+denied(fn() => $alex->bulk('archive', $selection)); // Edit access on B does not allow managing it.
+denied(fn() => $admin->bulk('delete', $selection));
+check($admin->listing(true) === [] && $alex->get($owned)['version'] === 2, 'archive rollback');
+check($admin->bulk('archive', $selection) === 2 && $admin->listing() === $before, 'archive selected only');
+$archived = [['id' => $owned, 'version' => 3], ['id' => $shared, 'version' => 3]];
+denied(fn() => $alex->bulk('restore', $archived));
+denied(fn() => $admin->bulk('restore', [$archived[0], $selection[1]]));
+check(array_column($admin->listing(true), 'version') === [3, 3], 'restore rollback');
+check($admin->bulk('restore', $archived) === 2 && $alex->get($shared)['can_edit'], 'restore with grants');
+check($alex->bulk('archive', [['id' => $owned, 'version' => 4]]) === 1, 'creator may archive own case');
+$mixed = [['id' => $owned, 'version' => 5], ['id' => $shared, 'version' => 4]];
+denied(fn() => $admin->bulk('delete', $mixed)); // B is still active.
+$chris->archive($shared, 4, true);
+$final = [['id' => $owned, 'version' => 5], ['id' => $shared, 'version' => 5]];
+denied(fn() => $admin->bulk('delete', $mixed)); // B has a newer version.
+denied(fn() => $alex->bulk('delete', $final));
+check($admin->grants($owned) === [4 => 'view'] && count($admin->listing(true)) === 2, 'rollback includes grants');
+check($admin->bulk('delete', $final) === 2 && $admin->listing(true) === [], 'bulk delete');
+check($admin->listing() === $before && !$db->query('SELECT COUNT(*) FROM case_grants')->fetchColumn(), 'bulk cascade');
+
 foreach (['name' => 120, 'owner' => 120, 'category' => 80, 'contents' => 3000] as $key => $limit) {
     $valid = str_repeat('ä', $limit);
     $alex->save([$key => $valid] + ['name' => 'Box']);

@@ -14,7 +14,10 @@ startWeb();
 $page = value($_GET, 'page') ?: 'cases';
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $action = $post ? value($_POST, 'action') : '';
-$json = in_array($action, ['save', 'archive', 'restore', 'delete', 'import_pdf', 'save_template', 'delete_template'], true);
+$json = in_array($action, [
+    'save', 'archive', 'restore', 'delete', 'bulk_archive', 'bulk_restore', 'bulk_delete',
+    'import_pdf', 'save_template', 'delete_template',
+], true);
 
 if (!file_exists(DB_FILE)) {
     $error = null;

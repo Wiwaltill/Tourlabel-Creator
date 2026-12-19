@@ -25,10 +25,26 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                         <input type="search" class="form-control" id="search" aria-label="Cases durchsuchen" placeholder="Case oder Inhalt suchen">
                         <select id="filter" class="form-select" aria-label="Kategorie filtern" hidden></select>
                     </div>
-                    <div id="selection" class="d-flex gap-2 align-items-center justify-content-between small pt-3 pb-1">
+                    <div id="selection" class="d-flex flex-wrap gap-2 align-items-center justify-content-between small pt-3 pb-1">
                         <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="all"> Alle auswählen</label>
-                        <span class="text-body-secondary" id="counter"></span>
+                        <span class="text-body-secondary" id="counter" role="status"></span>
                         <button class="btn btn-sm btn-link p-0" id="clear" hidden>Auswahl aufheben</button>
+                    </div>
+                    <div id="bulk-actions" class="pt-2 pb-1" hidden>
+                        <div class="d-flex flex-wrap gap-2">
+                            <?php if ($archived): ?>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk="restore"><?= icon('arrow-counterclockwise') ?> Wiederherstellen</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" data-bulk="delete"><?= icon('trash3') ?> Endgültig löschen</button>
+                            <?php else: ?>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-bulk="archive"><?= icon('archive') ?> Auswahl archivieren</button>
+                            <?php endif ?>
+                        </div>
+                        <div class="small text-body-secondary mt-2" id="bulk-hidden" hidden></div>
+                        <div class="small text-body-secondary mt-2" id="bulk-permissions" hidden>
+                            Du kannst nur eigene Cases verwalten.
+                            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="keep-own">Nur eigene in der Auswahl behalten</button>
+                        </div>
+                        <div class="small text-body-secondary mt-2" id="bulk-unsaved" hidden>Bitte speichere oder verwirf zuerst die Änderungen am markierten Case.</div>
                     </div>
                 </div>
                 <div id="rows" class="list-group list-group-flush"></div>
@@ -131,6 +147,26 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                 <?php endif ?>
             </div>
         </section>
+    </div>
+    <div class="modal fade" id="bulk-dialog" tabindex="-1" aria-hidden="true" aria-labelledby="bulk-title" aria-describedby="bulk-explanation">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="bulk-title"></h2>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Schließen"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="bulk-explanation"></p>
+                    <p id="bulk-filter-warning" class="alert alert-warning py-2 small" hidden></p>
+                    <ul id="bulk-cases" class="list-group list-group-flush"></ul>
+                </div>
+                <div class="modal-footer">
+                    <div id="bulk-error" class="alert alert-danger w-100" role="alert" hidden></div>
+                    <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Abbrechen</button>
+                    <button type="button" id="bulk-confirm"></button>
+                </div>
+            </div>
+        </div>
     </div>
     <?php templateDialog($admin) ?>
     <div class="modal fade" id="export-dialog" tabindex="-1" aria-hidden="true" aria-labelledby="export-title">

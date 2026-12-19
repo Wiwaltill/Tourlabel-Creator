@@ -9,6 +9,8 @@ const { cases, owner, logo, archive, selected, catalog } = JSON.parse(byId('libr
 const form = byId('case-form');
 const fields = form.elements;
 const checked = new Set();
+const selectedCases = () => cases.filter(item => checked.has(item.id));
+const bulkButtons = document.querySelectorAll('[data-bulk]');
 const blank = { id: 0, version: 0, name: '', owner: '', category: '', items: [], can_edit: true };
 let current;
 let previous;
@@ -49,6 +51,17 @@ function updateSelection() {
     byId('clear').hidden = !checked.size;
     byId('export').disabled = !checked.size && !visible.length;
     byId('export').querySelector('span').textContent = checked.size ? 'Auswahl als PDF (' + checked.size + ')' : 'PDF exportieren';
+
+    byId('bulk-actions').hidden = !checked.size;
+    if (!checked.size) return;
+    const locked = selectedCases().filter(item => !item.can_manage).length;
+    const unsaved = dirty && checked.has(current.id);
+    const hidden = checked.size - count;
+    feedback('bulk-hidden', hidden ? (hidden === 1 ? '1 markiertes Case ist' : hidden + ' markierte Cases sind') + ' durch den Filter ausgeblendet.' : '');
+    byId('bulk-permissions').hidden = !locked;
+    byId('keep-own').hidden = locked === checked.size;
+    byId('bulk-unsaved').hidden = !unsaved;
+    for (const button of bulkButtons) button.disabled = busy || locked > 0 || unsaved;
 }
 
 function renderList() {
@@ -107,8 +120,10 @@ function printable(item) {
 
 function updatePreview() {
     const data = draft();
+    const wasDirty = dirty;
     dirty = ['name', 'owner', 'category'].some(key => data[key] !== current[key])
         || JSON.stringify(data.items) !== JSON.stringify(current.items);
+    if (wasDirty !== dirty && checked.has(current.id)) updateSelection();
     byId('owner-text').textContent = '· ' + (data.owner.trim() || owner);
     byId('cancel').hidden = !dirty && (!!current.id || !previous);
     byId('save').disabled = busy || (!!current.id && !dirty);
@@ -190,17 +205,49 @@ byId('clear').addEventListener('click', () => {
     checked.clear();
     renderList();
 });
+byId('keep-own').addEventListener('click', () => {
+    for (const item of selectedCases()) {
+        if (!item.can_manage) checked.delete(item.id);
+    }
+    renderList();
+});
 form.addEventListener('input', updatePreview);
 enableSuggestions(byId('category-field'), () => categories, updatePreview, { category: true });
 setupItems(catalog, updatePreview, cases);
 
 let timer;
+function notifySuccess(message) {
+    feedback('notice', message);
+    clearTimeout(timer);
+    timer = setTimeout(() => feedback('notice'), 3500);
+}
+
+// Keep the shared cases array and any unrelated draft, including a new case.
+function removeFromList(ids) {
+    const next = visible.find(item => item.id > current.id && !ids.has(item.id))
+        || visible.find(item => !ids.has(item.id));
+    for (const id of ids) checked.delete(id);
+    for (let i = cases.length - 1; i >= 0; i--) {
+        if (ids.has(cases[i].id)) cases.splice(i, 1);
+    }
+    if (previous && ids.has(previous.id)) previous = null;
+    categoryOptions();
+    if (ids.has(current.id)) {
+        if (!next) byId('search').value = byId('filter').value = '';
+        show(next || cases[0] || blank);
+    } else {
+        updatePreview();
+        renderList();
+    }
+}
+
 async function save(action) {
     if (busy) return;
     const data = new FormData(form);
     data.set('action', action);
     if (action === 'save') data.set('items', JSON.stringify(readItems()));
     busy = true;
+    updateSelection();
     form.querySelector('fieldset').disabled = true;
     byId('save').disabled = true;
     byId('cancel').disabled = true;
@@ -219,19 +266,14 @@ async function save(action) {
             const chosen = rows.querySelector('.chosen');
             if (chosen) rows.scrollTop = chosen.offsetTop - rows.clientHeight / 2;
         } else {
-            checked.delete(current.id);
-            cases.splice(index, 1);
-            previous = null;
-            categoryOptions();
-            show(cases[index] || cases.at(-1) || blank);
+            removeFromList(new Set([current.id]));
         }
-        feedback('notice', result.message || 'Case gespeichert.');
-        clearTimeout(timer);
-        timer = setTimeout(() => feedback('notice'), 2700);
+        notifySuccess(result.message || 'Case gespeichert.');
     } catch (error) {
         feedback('error', error.message);
     } finally {
         busy = false;
+        updateSelection();
         form.querySelector('fieldset').disabled = !current.can_edit;
         byId('save').disabled = !!current.id && !dirty;
         byId('cancel').disabled = false;
@@ -249,6 +291,75 @@ for (const [action, message] of Object.entries({
         if (canLeave() && confirm(message)) save(action);
     });
 }
+
+// The confirmation lists the exact selection, including cases outside the current filter.
+const bulkDialog = byId('bulk-dialog');
+const bulkConfirm = byId('bulk-confirm');
+let pendingBulk;
+const bulkActions = {
+    archive: ['archivieren', 'Im Archiv kannst du die Cases wiederherstellen oder endgültig löschen.'],
+    restore: ['wiederherstellen', 'Die Cases werden wieder in der aktiven Case-Liste angezeigt.'],
+    delete: ['endgültig löschen', 'Alle aufgeführten Cases und ihre Freigaben werden dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.'],
+};
+
+for (const button of bulkButtons) {
+    button.addEventListener('click', () => {
+        const items = selectedCases();
+        if (busy || !items.length || items.some(item => !item.can_manage) || (dirty && checked.has(current.id))) return;
+        const action = button.dataset.bulk;
+        const [verb, explanation] = bulkActions[action];
+        const label = items.length + (items.length === 1 ? ' Case ' : ' Cases ') + verb;
+        const shown = new Set(visible.map(item => item.id));
+        pendingBulk = { action, rows: items.map(({id, version}) => ({id, version})) };
+        byId('bulk-title').textContent = label + '?';
+        byId('bulk-explanation').textContent = explanation;
+        byId('bulk-explanation').classList.toggle('text-danger', action === 'delete');
+        feedback('bulk-filter-warning', byId('bulk-hidden').textContent);
+        feedback('bulk-error');
+        byId('bulk-cases').replaceChildren(...items.map(item => {
+            const row = element('li', 'list-group-item px-0 text-break', item.name);
+            if (item.category) row.append(element('span', 'text-body-secondary small', ' · ' + item.category));
+            if (!shown.has(item.id)) row.append(element('span', 'badge text-bg-secondary ms-2', 'Ausgeblendet'));
+            return row;
+        }));
+        bulkConfirm.className = action === 'delete' ? 'btn btn-danger' : 'btn btn-primary';
+        bulkConfirm.textContent = label;
+        bootstrap.Modal.getOrCreateInstance(bulkDialog).show(button);
+    });
+}
+
+bulkDialog.addEventListener('hide.bs.modal', event => {
+    if (busy) event.preventDefault();
+});
+bulkDialog.addEventListener('hidden.bs.modal', () => {
+    const trigger = document.querySelector('[data-bulk="' + pendingBulk.action + '"]');
+    pendingBulk = null;
+    (checked.size ? trigger : byId('search')).focus({ preventScroll: true });
+});
+bulkConfirm.addEventListener('click', async () => {
+    if (busy || !pendingBulk) return;
+    const { action, rows } = pendingBulk;
+    const data = new FormData();
+    data.set('csrf', fields.namedItem('csrf').value);
+    data.set('action', 'bulk_' + action);
+    data.set('cases', JSON.stringify(rows));
+    busy = true;
+    bulkDialog.querySelectorAll('button').forEach(button => button.disabled = true);
+    feedback('bulk-error');
+    try {
+        const result = await postForm(data);
+        removeFromList(new Set(rows.map(row => row.id)));
+        notifySuccess(result.message);
+    } catch (error) {
+        feedback('bulk-error', error.message);
+        return;
+    } finally {
+        busy = false;
+        bulkDialog.querySelectorAll('button').forEach(button => button.disabled = false);
+        byId('save').disabled = !!current.id && !dirty;
+    }
+    bootstrap.Modal.getInstance(bulkDialog).hide();
+});
 
 // Keep quantities and order local to this print job.
 const pdfForm = byId('pdf-form');
@@ -295,7 +406,7 @@ byId('single').addEventListener('click', () => {
     if (form.reportValidity()) printDialog([printable(draft())]);
 });
 byId('export').addEventListener('click', () => {
-    const items = checked.size ? cases.filter(item => checked.has(item.id)) : visible;
+    const items = checked.size ? selectedCases() : visible;
     if (dirty && !confirm('Der Sammelexport verwendet nur gespeicherte Cases. Trotzdem fortfahren?')) return;
     printDialog(items.map(printable));
 });

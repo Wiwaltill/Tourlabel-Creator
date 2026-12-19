@@ -262,6 +262,41 @@ final class Cases
         $this->change($id, $version, 'can_manage AND archived = 1', 'DELETE FROM cases');
     }
 
+    /** @param list<array{id: int, version: int}> $selection */
+    public function bulk(string $operation, array $selection): int
+    {
+        if (!$selection || !array_is_list($selection)) {
+            throw new DomainException('Bitte wähle mindestens ein Case aus.');
+        }
+        $this->atomic(function () use ($operation, $selection): void {
+            $seen = [];
+            foreach ($selection as $index => $row) {
+                try {
+                    if (!is_array($row)) {
+                        throw new DomainException('Ungültiger Eintrag.');
+                    }
+                    $id = self::positiveId($row['id'] ?? null);
+                    $version = self::positiveId($row['version'] ?? null);
+                    if (isset($seen[$id])) {
+                        throw new DomainException('Dieses Case steht mehrfach in der Auswahl.');
+                    }
+                    $seen[$id] = true;
+                    // Retain the single-case permission, status and version checks on every write.
+                    match ($operation) {
+                        'archive' => $this->archive($id, $version, true),
+                        'restore' => $this->archive($id, $version, false),
+                        'delete' => $this->delete($id, $version),
+                        default => throw new DomainException('Unbekannte Aktion.'),
+                    };
+                } catch (DomainException $error) {
+                    throw new DomainException('Keine Änderungen übernommen. Case ' . ($index + 1)
+                        . ' der Auswahl. ' . $error->getMessage(), 0, $error);
+                }
+            }
+        });
+        return count($selection);
+    }
+
     public function grants(int $id): array
     {
         if (!$this->get($id)['can_manage']) {
@@ -314,7 +349,7 @@ final class Cases
         }
     }
 
-    // A savepoint also works inside a larger import that updates the branding.
+    // A savepoint also works inside a larger transaction.
     private function atomic(callable $work): void
     {
         $this->db->exec('SAVEPOINT case_changes');

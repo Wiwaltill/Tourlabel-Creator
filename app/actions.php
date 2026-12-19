@@ -39,6 +39,17 @@ function handlePost(PDO $db, Cases $cases, array $user, array $config, string $a
         case 'delete':
             $cases->delete($id, $version);
             respond(['message' => 'Case gelöscht.']);
+        case 'bulk_archive':
+        case 'bulk_restore':
+        case 'bulk_delete':
+            [$operation, $result] = match ($action) {
+                'bulk_archive' => ['archive', 'archiviert'],
+                'bulk_restore' => ['restore', 'wiederhergestellt'],
+                'bulk_delete' => ['delete', 'endgültig gelöscht'],
+            };
+            $count = $cases->bulk($operation, submittedList('cases'));
+            $label = $count === 1 ? '1 Case' : "$count Cases";
+            respond(['count' => $count, 'message' => "$label $result."]);
         case 'share':
             $grants = $_POST['grants'] ?? [];
             if (!is_array($grants)) {
