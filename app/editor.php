@@ -1,0 +1,135 @@
+<?php
+declare(strict_types=1);
+
+function editorView(array $cases, array $brand, bool $archived, bool $admin): void {
+    $data = ['cases' => $cases, 'owner' => $brand['print_owner'], 'logo' => imageUrl($brand['print_logo']),
+        'archive' => $archived, 'selected' => (int)value($_GET, 'case')];
+    ?>
+    <script type="application/json" id="library"><?= json_encode($data, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
+    <noscript><div class="alert alert-warning">Für die Vorschau, Bearbeitung und den PDF-Export benötigst du JavaScript.</div></noscript>
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0"><?= $archived ? 'Archiv' : 'Cases' ?> <span class="fs-6 fw-normal text-body-secondary" id="total"></span></h1>
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="button" class="btn btn-outline-secondary" id="export" disabled><?= icon('file-earmark-pdf') ?> <span>PDF exportieren</span></button>
+            <?php if (!$archived): ?><button type="button" class="btn btn-primary" id="new"><?= icon('plus-lg') ?> Neues Case</button><?php endif ?>
+        </div>
+    </div>
+    <div class="alert alert-success" id="notice" role="status" hidden></div>
+    <div class="row g-4 align-items-start">
+        <section class="col-lg-5" aria-label="Case-Liste">
+            <div class="card library">
+                <div class="p-3 pb-2">
+                    <div class="input-group">
+                        <span class="input-group-text"><?= icon('search') ?></span>
+                        <input type="search" class="form-control" id="search" aria-label="Cases durchsuchen" placeholder="Case oder Inhalt suchen">
+                        <select id="filter" class="form-select" aria-label="Kategorie filtern" hidden></select>
+                    </div>
+                    <div id="selection" class="d-flex gap-2 align-items-center justify-content-between small pt-3 pb-1">
+                        <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="all"> Alle auswählen</label>
+                        <span class="text-body-secondary" id="counter"></span>
+                        <button class="btn btn-sm btn-link p-0" id="clear" hidden>Auswahl aufheben</button>
+                    </div>
+                </div>
+                <div id="rows" class="list-group list-group-flush"></div>
+                <div id="empty" class="border-top p-4 text-center" hidden>
+                    <div class="text-body-secondary fs-2 mb-2"><?= icon($archived ? 'archive' : 'box-seam') ?></div>
+                    <h2 class="h5"><?= $archived ? 'Das Archiv ist leer' : 'Noch keine Cases' ?></h2>
+                    <?php if (!$archived): ?>
+                        <p class="mb-1">Gib deinem ersten Case einen Namen und trage den Inhalt ein.</p>
+                        <?php if ($admin): ?><a href="index.php?page=system#import" class="btn btn-link"><?= icon('file-earmark-arrow-up') ?> Cases importieren</a><?php endif ?>
+                    <?php endif ?>
+                </div>
+                <div id="no-results" class="border-top p-4 text-center" hidden>
+                    <p class="mb-1">Keine passenden Cases gefunden.</p><button class="btn btn-link" id="reset">Filter zurücksetzen</button>
+                </div>
+            </div>
+        </section>
+        <section class="col-lg-7" id="editor" aria-label="Case und Vorschau">
+            <div class="card card-body">
+                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+                    <h2 class="h5 mb-0" id="heading">Neues Case</h2>
+                    <div class="d-flex gap-2 align-items-center">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="single"><?= icon('file-earmark-pdf') ?> Einzel-PDF</button>
+                        <div class="dropdown" id="menu" hidden>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-label="Weitere Aktionen" title="Weitere Aktionen"><?= icon('three-dots') ?></button>
+                            <div class="dropdown-menu dropdown-menu-end">
+                                <?php if (!$archived): ?>
+                                    <button class="dropdown-item" id="duplicate"><?= icon('copy') ?> Duplizieren</button>
+                                    <a class="dropdown-item" href="#" id="share"><?= icon('people') ?> Freigaben</a>
+                                    <button class="dropdown-item" id="archive"><?= icon('archive') ?> Archivieren</button>
+                                <?php else: ?>
+                                    <button class="dropdown-item" id="restore"><?= icon('arrow-counterclockwise') ?> Wiederherstellen</button>
+                                    <button class="dropdown-item text-danger" id="delete"><?= icon('trash3') ?> Endgültig löschen</button>
+                                <?php endif ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <form id="case-form" method="post">
+                    <?php csrf('save') ?>
+                    <input type="hidden" name="id"><input type="hidden" name="version">
+                    <fieldset>
+                        <div class="row g-3">
+                            <label class="col-sm-7">Case-Name<input class="form-control" required name="name" maxlength="120" placeholder="z. B. Digitalpult" autocomplete="off"></label>
+                            <label class="col-sm-5">Kategorie <span class="text-body-secondary small">(optional)</span><input class="form-control" name="category" maxlength="80" list="categories" placeholder="z. B. Ton" autocomplete="off"></label>
+                            <datalist id="categories"></datalist>
+                            <label class="col-12">Inhalt<textarea class="form-control" name="contents" maxlength="3000" rows="4" placeholder="1x Digitalpult&#10;2x Kaltgerätekabel"></textarea><span class="form-text">Ein Eintrag pro Zeile. Die Striche werden automatisch ergänzt.</span></label>
+                        </div>
+                        <details class="mt-2" id="owner-options">
+                            <summary class="text-body-secondary small">Owner <span id="owner-text"></span></summary>
+                            <label class="d-block mt-2">Abweichender Owner<input class="form-control" name="owner" maxlength="120" placeholder="<?= esc($brand['print_owner']) ?>"></label>
+                        </details>
+                    </fieldset>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                        <button class="btn btn-primary" id="save"><?= icon('floppy') ?> Speichern</button>
+                        <button type="button" class="btn btn-outline-secondary" id="cancel" hidden>Verwerfen</button>
+                        <span class="small text-body-secondary ms-auto" id="status" role="status"></span>
+                    </div>
+                </form>
+                <div class="alert alert-danger mt-3 mb-0" id="error" role="alert" hidden></div>
+                <hr class="my-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+                    <h3 class="h6 mb-0">Druckvorschau</h3>
+                    <span class="text-body-secondary small">178 × 127 mm</span>
+                </div>
+                <div id="preview" class="bg-white rounded"></div>
+                <div id="print-warning" class="alert alert-warning mb-0" role="alert" hidden></div>
+                <?php if ($admin && !$brand['print_logo']): ?>
+                    <a class="mt-3 small align-self-center" href="index.php?page=system#design"><?= icon('image') ?> Firmenlogo hinterlegen</a>
+                <?php endif ?>
+            </div>
+        </section>
+    </div>
+    <div class="modal fade" id="export-dialog" tabindex="-1" aria-hidden="true" aria-labelledby="export-title">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <form class="modal-content" id="pdf-form">
+                <div class="modal-header">
+                    <h2 id="export-title" class="modal-title fs-5">PDF exportieren</h2>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Schließen"></button>
+                </div>
+                <div class="modal-body vstack gap-3">
+                    <div>
+                        <div class="small text-body-secondary d-flex justify-content-between mb-1"><span>Reihenfolge</span><span>Exemplare</span></div>
+                        <div class="export-items" id="export-items"></div>
+                    </div>
+                    <label>Erstes Label auf dem A4-Bogen
+                        <select id="position" class="form-select"><option value="top">Oben</option><option value="bottom">Unten</option></select>
+                    </label>
+                    <div>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="cut" checked> Magentafarbene Schnittkontur</label>
+                        <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="reserve"> Ein Leerlabel mit Owner und Logo anhängen</label>
+                    </div>
+                    <div class="bg-body-tertiary p-3 rounded">
+                        <div id="pages" class="fw-semibold" role="status"></div>
+                        <div class="small">Auf A4 in tatsächlicher Größe (100 %) drucken.</div>
+                    </div>
+                    <div id="pdf-error" class="alert alert-danger" role="alert" hidden></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                    <button id="download" type="submit" class="btn btn-primary"><?= icon('download') ?> PDF herunterladen</button>
+                </div>
+            </form>
+        </div>
+    </div>
+<?php }

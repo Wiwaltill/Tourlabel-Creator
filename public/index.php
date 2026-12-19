@@ -1,0 +1,134 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../app/core.php';
+require_once __DIR__ . '/../app/auth.php';
+require_once __DIR__ . '/../app/actions.php';
+require_once __DIR__ . '/../app/layout.php';
+require_once __DIR__ . '/../app/admin.php';
+require_once __DIR__ . '/../app/editor.php';
+
+startWeb();
+$page = value($_GET, 'page') ?: 'cases';
+$post = $_SERVER['REQUEST_METHOD'] === 'POST';
+$action = $post ? value($_POST, 'action') : '';
+$json = in_array($action, ['save', 'archive', 'restore', 'delete'], true);
+
+if (!file_exists(DB_FILE)) {
+    $error = null;
+    if ($post && $action === 'install') {
+        try {
+            installApp();
+            clearLogin();
+            redirect('index.php?page=login', 'Einrichtung abgeschlossen. Melde dich mit deinem Admin-Konto an.');
+        } catch (Throwable $e) {
+            $error = safeError($e);
+            http_response_code(422);
+        }
+    }
+    setupView($error);
+    exit;
+}
+if ($page === 'install') {
+    redirect();
+}
+if ($action === 'logout') {
+    clearLogin();
+    redirect('index.php?page=login&local=1', 'Du bist abgemeldet.');
+}
+
+try {
+    $db = dbOpen();
+    $config = setting($db, 'portal', []);
+    $user = currentUser($db, $config);
+    if ($page === 'image') {
+        deliverImage($db, $user, branding($db), value($_GET, 'key'));
+    }
+    if ($page === 'portal-login' && !$post) {
+        if (empty($config['enabled']) || !secureRequest()) {
+            throw new DomainException('Die Portalanmeldung ist nicht aktiv oder HTTPS fehlt.');
+        }
+        $client = portalClient($config);
+        if (!isset($_GET['state']) && !isset($_GET['code']) && !isset($_GET['error'])) {
+            redirect($client->begin());
+        }
+        portalLogin($db, $config, $client, value($_GET, 'state'), value($_GET, 'code'));
+        redirect();
+    }
+    if (!$user) {
+        if ($json) {
+            respond(['error' => 'Sitzung abgelaufen. Melde dich in einem zweiten Tab an und lade die Seite neu.'], 401);
+        }
+        if ($action === 'login') {
+            localLogin($db, value($_POST, 'email'), rawPost('password'));
+            redirect();
+        }
+        if (!$post && !empty($config['enabled']) && !isset($_GET['local']) && !isset($_SESSION['flash'])) {
+            redirect('portal-login.php');
+        }
+        loginView(branding($db), $config);
+        exit;
+    }
+    $cases = new Cases($db, $user);
+    if ($post) {
+        handlePost($db, $cases, $user, $config, $action);
+    }
+    if ($page === 'login') {
+        redirect();
+    }
+    if (in_array($page, ['team','system'], true) && $user['role'] !== 'admin') {
+        throw new DomainException('Diese Seite ist nur für Administratoren verfügbar.');
+    }
+    if ($config) {
+        refreshPortal($db, $config, $page === 'team');
+    }
+    $brand = branding($db);
+    $user['avatar'] = $user['issuer'] !== null
+        ? !empty($_SESSION['avatar'])
+        : (bool)query($db, 'SELECT 1 FROM images WHERE key=?', ['avatar' . $user['id']])->fetchColumn();
+    $titles = ['cases'=>'Cases', 'archive'=>'Archiv', 'team'=>'Team', 'system'=>'System', 'profile'=>'Profil', 'share'=>'Freigaben'];
+    if (!isset($titles[$page])) {
+        redirect();
+    }
+    if ($page === 'share') {
+        $case = $cases->get((int)value($_GET, 'case'));
+        $grants = $cases->grants($case['id']);
+        if ($case['archived']) {
+            throw new DomainException('Reaktiviere das Case vor dem Bearbeiten der Freigaben.');
+        }
+    }
+    ob_start();
+    top($titles[$page], $page, $brand, $user, $config);
+    match ($page) {
+        'team' => teamView($db, $config, $user['id']),
+        'system' => systemView($db, $brand, $config),
+        'profile' => profileView($user, $config),
+        'share' => sharingView($db, $case, $grants),
+        default => editorView($cases->listing($page === 'archive'), $brand, $page === 'archive', $user['role'] === 'admin'),
+    };
+    bottom();
+    ob_end_flush();
+} catch (Throwable $error) {
+    if (isset($db) && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    $message = safeError($error);
+    if ($json) {
+        respond(['error' => $message], 422);
+    }
+    if ($post || $page === 'portal-login' || $page === 'share') {
+        $target = match (true) {
+            $action === 'login', $page === 'portal-login' => 'index.php?page=login&local=1',
+            $page === 'team', $page === 'system', $page === 'profile' => 'index.php?page=' . $page,
+            default => 'index.php',
+        };
+        redirect($target, $message, 'danger');
+    }
+    if (ob_get_level()) {
+        ob_clean();
+    }
+    http_response_code($error instanceof DomainException ? 403 : 500);
+    top('Fehler', 'error');
+    echo '<div class="alert alert-danger" role="alert">' . esc($message) . '</div><a href="index.php">Zurück zur Startseite</a>';
+    bottom();
+}

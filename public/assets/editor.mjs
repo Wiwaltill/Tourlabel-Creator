@@ -1,0 +1,318 @@
+import { preview, createPdf } from './labels.mjs';
+
+const byId = id => document.getElementById(id);
+const { cases, owner, logo, archive, selected } = JSON.parse(byId('library').textContent);
+const form = byId('case-form');
+const fields = form.elements;
+const checked = new Set();
+const blank = { id: 0, version: 0, name: '', owner: '', category: '', contents: '', can_edit: true };
+let current;
+let previous;
+let dirty = false;
+let busy = false;
+let visible = [];
+
+function element(tag, classes, text = '') {
+    const node = document.createElement(tag);
+    node.className = classes;
+    node.textContent = text;
+    return node;
+}
+
+function feedback(id, message = '') {
+    byId(id).textContent = message;
+    byId(id).hidden = !message;
+}
+
+function categoryOptions() {
+    const options = [...new Set(cases.map(item => item.category).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'de'));
+    const filter = byId('filter');
+    const before = filter.value;
+    filter.replaceChildren(new Option('Alle Kategorien', ''), ...options.map(text => new Option(text, text)));
+    if (options.includes(before)) filter.value = before;
+    filter.hidden = !options.length;
+    byId('categories').replaceChildren(...options.map(text => new Option(text, text)));
+}
+
+function updateSelection() {
+    const count = visible.filter(item => checked.has(item.id)).length;
+    byId('all').checked = count > 0 && count === visible.length;
+    byId('all').indeterminate = count > 0 && count < visible.length;
+    byId('all').disabled = visible.length === 0;
+    byId('counter').textContent = checked.size ? checked.size + ' ausgewählt' : visible.length + ' von ' + cases.length;
+    byId('clear').hidden = !checked.size;
+    byId('export').disabled = !checked.size && !visible.length;
+    byId('export').querySelector('span').textContent = checked.size ? 'Auswahl als PDF (' + checked.size + ')' : 'PDF exportieren';
+}
+
+function renderList() {
+    const query = byId('search').value.toLocaleLowerCase('de').trim();
+    const category = byId('filter').value;
+    visible = cases.filter(item => (!category || item.category === category)
+        && [item.name, item.contents, item.owner || owner, item.category].join(' ').toLocaleLowerCase('de').includes(query));
+    byId('total').textContent = '(' + cases.length + ')';
+    byId('empty').hidden = !!cases.length;
+    byId('no-results').hidden = !!visible.length || !cases.length;
+    byId('selection').hidden = !cases.length;
+    const rows = document.createDocumentFragment();
+    for (const item of visible) {
+        const row = element('div', 'case-row list-group-item');
+        row.classList.toggle('chosen', item.id === current.id);
+        const box = element('input', 'form-check-input m-0 flex-shrink-0');
+        box.type = 'checkbox';
+        box.setAttribute('aria-label', item.name + ' auswählen');
+        box.checked = checked.has(item.id);
+        box.addEventListener('change', () => {
+            if (box.checked) checked.add(item.id);
+            else checked.delete(item.id);
+            updateSelection();
+        });
+        const button = element('button', 'open-case');
+        button.type = 'button';
+        button.setAttribute('aria-current', String(item.id === current.id));
+        button.append(element('span', 'fw-semibold text-break', item.name));
+        const count = item.contents.split('\n').filter(line => line.trim()).length;
+        const meta = [item.category, count + (count === 1 ? ' Eintrag' : ' Einträge'), !item.can_edit && !archive ? 'Nur lesen' : ''];
+        button.append(element('span', 'small text-body-secondary text-truncate', meta.filter(Boolean).join(' · ')));
+        button.addEventListener('click', () => openItem(item));
+        const arrow = element('i', 'bi bi-chevron-right text-body-secondary small');
+        arrow.setAttribute('aria-hidden', 'true');
+        row.append(box, button, arrow);
+        rows.append(row);
+    }
+    byId('rows').replaceChildren(rows);
+    updateSelection();
+}
+
+function draft() {
+    return Object.fromEntries(['name','category','owner','contents'].map(key => [key, fields.namedItem(key).value]));
+}
+
+function printable(item) {
+    const contents = item.contents.trim().split('\n').map(line => {
+        const text = line.trim();
+        return !text || /^[-•–]/.test(text) ? text : '- ' + text;
+    }).join('\n');
+    return { name: item.name.trim(), owner: item.owner.trim() || owner, contents };
+}
+
+function updatePreview() {
+    const data = draft();
+    dirty = Object.keys(data).some(key => data[key] !== current[key]);
+    byId('owner-text').textContent = '· ' + (data.owner.trim() || owner);
+    byId('cancel').hidden = !dirty && (!!current.id || !previous);
+    byId('save').disabled = busy || (!!current.id && !dirty);
+    byId('status').textContent = dirty ? 'Nicht gespeichert' : current.id
+        ? (archive ? 'Archiviert' : !current.can_edit ? 'Nur lesen' : 'Gespeichert') + ' · ' + current.creator_name : '';
+    try {
+        preview(byId('preview'), printable(data), { logo });
+        feedback('print-warning');
+        byId('single').disabled = !data.name.trim();
+    } catch (error) {
+        feedback('print-warning', error.message);
+        byId('single').disabled = true;
+    }
+}
+
+function show(item, source = item) {
+    current = item;
+    if (item.id) previous = item;
+    byId('editor').hidden = archive && !item.id;
+    byId('heading').textContent = !item.id ? 'Neues Case' : item.can_edit ? 'Case bearbeiten' : 'Case ansehen';
+    for (const key of ['id','version','name','owner','contents','category']) fields.namedItem(key).value = source[key];
+    form.querySelector('fieldset').disabled = !item.can_edit;
+    byId('owner-options').open = !!source.owner;
+    byId('save').hidden = !item.can_edit;
+    byId('menu').hidden = !item.id || (archive && !item.can_manage);
+    if (!archive) {
+        byId('archive').hidden = byId('share').hidden = !item.can_manage;
+        byId('share').href = 'index.php?page=share&case=' + item.id;
+    }
+    feedback('error');
+    updatePreview();
+    renderList();
+    const url = new URL(location.href);
+    if (item.id) url.searchParams.set('case', item.id);
+    else url.searchParams.delete('case');
+    history.replaceState(null, '', url);
+}
+
+function canLeave() {
+    return !busy && (!dirty || confirm('Ungespeicherte Änderungen verwerfen?'));
+}
+
+function openItem(item, source) {
+    if (!canLeave()) return;
+    show(item, source);
+    if (matchMedia('(max-width: 991px)').matches) byId('editor').scrollIntoView({ block: 'start' });
+    if (!item.id) fields.namedItem('name').focus();
+}
+
+function resetFilters() {
+    byId('search').value = byId('filter').value = '';
+    renderList();
+}
+
+window.addEventListener('beforeunload', event => {
+    if (dirty || busy) {
+        event.preventDefault();
+        event.returnValue = '';
+    }
+});
+byId('new')?.addEventListener('click', () => openItem(blank));
+byId('duplicate')?.addEventListener('click', () => {
+    const copy = { ...blank, ...draft(), name: (fields.namedItem('name').value + ' (Kopie)').slice(0,120) };
+    openItem(blank, copy);
+});
+byId('cancel').addEventListener('click', () => show(current.id ? current : previous || blank));
+byId('search').addEventListener('input', renderList);
+byId('filter').addEventListener('change', renderList);
+byId('reset').addEventListener('click', resetFilters);
+byId('all').addEventListener('change', event => {
+    for (const item of visible) {
+        if (event.target.checked) checked.add(item.id);
+        else checked.delete(item.id);
+    }
+    renderList();
+});
+byId('clear').addEventListener('click', () => {
+    checked.clear();
+    renderList();
+});
+form.addEventListener('input', updatePreview);
+
+let timer;
+async function save(action) {
+    if (busy) return;
+    const data = new FormData(form);
+    data.set('action', action);
+    busy = true;
+    form.querySelector('fieldset').disabled = true;
+    byId('save').disabled = true;
+    byId('cancel').disabled = true;
+    feedback('error');
+    try {
+        const response = await fetch('index.php', { method: 'POST', body: data });
+        if (!response.headers.get('content-type')?.includes('application/json')) {
+            throw new Error('Die Sitzung oder Verbindung wurde unterbrochen. Sichere deinen Text vor dem Neuladen.');
+        }
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        const index = cases.findIndex(item => item.id === current.id);
+        if (result.case) {
+            if (index >= 0) cases[index] = result.case;
+            else cases.push(result.case);
+            categoryOptions();
+            if (index < 0 || !visible.some(item => item.id === result.case.id) || current.category !== result.case.category) resetFilters();
+            show(result.case);
+            if (!visible.some(item => item.id === result.case.id)) resetFilters();
+            const rows = byId('rows');
+            const chosen = rows.querySelector('.chosen');
+            if (chosen) rows.scrollTop = chosen.offsetTop - rows.clientHeight / 2;
+        } else {
+            checked.delete(current.id);
+            cases.splice(index, 1);
+            previous = null;
+            categoryOptions();
+            show(cases[index] || cases.at(-1) || blank);
+        }
+        feedback('notice', result.message || 'Case gespeichert.');
+        clearTimeout(timer);
+        timer = setTimeout(() => feedback('notice'), 2700);
+    } catch (error) {
+        feedback('error', error.message);
+    } finally {
+        busy = false;
+        form.querySelector('fieldset').disabled = !current.can_edit;
+        byId('save').disabled = !!current.id && !dirty;
+        byId('cancel').disabled = false;
+    }
+}
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (current.can_edit) save('save');
+});
+for (const [action, message] of Object.entries({
+    archive: 'Case ins Archiv verschieben?', restore: 'Case wiederherstellen?',
+    delete: 'Case einschließlich aller Freigaben endgültig löschen?',
+})) {
+    byId(action)?.addEventListener('click', () => {
+        if (canLeave() && confirm(message)) save(action);
+    });
+}
+
+// Keep quantities and order local to this print job.
+const pdfForm = byId('pdf-form');
+const pdfItems = byId('export-items');
+const reserve = byId('reserve');
+const bottom = () => byId('position').value === 'bottom';
+function tally() {
+    const count = [...pdfItems.querySelectorAll('input')].reduce((n, input) => n + Number(input.value), Number(reserve.checked));
+    const pages = Math.ceil((count + Number(bottom())) / 2);
+    byId('pages').textContent = count + (count === 1 ? ' Label' : ' Labels') + ' · ' + pages + (pages === 1 ? ' A4-Seite' : ' A4-Seiten');
+}
+function printDialog(items) {
+    pdfItems.replaceChildren();
+    feedback('pdf-error');
+    reserve.checked = false;
+    for (const item of items) {
+        const row = element('div', 'd-flex align-items-center gap-2 py-1');
+        row.labelData = item;
+        if (items.length > 1) {
+            for (const [up, title] of [[true, 'Nach oben'], [false, 'Nach unten']]) {
+                const move = element('button','btn btn-sm btn-outline-secondary');
+                move.type = 'button';
+                move.title = title;
+                move.setAttribute('aria-label', item.name + ' · ' + title);
+                move.append(element('i', 'bi bi-arrow-' + (up ? 'up' : 'down')));
+                move.addEventListener('click', () => {
+                    if (up && row.previousElementSibling) row.previousElementSibling.before(row);
+                    if (!up && row.nextElementSibling) row.nextElementSibling.after(row);
+                    move.focus();
+                });
+                row.append(move);
+            }
+        }
+        const copies = element('input', 'form-control form-control-sm copies');
+        Object.assign(copies, { type: 'number', min: '1', max: '99', value: '1', required: true });
+        copies.setAttribute('aria-label', 'Exemplare für ' + item.name);
+        row.append(element('span', 'me-auto text-break', item.name), copies);
+        pdfItems.append(row);
+    }
+    tally();
+    bootstrap.Modal.getOrCreateInstance(byId('export-dialog')).show();
+}
+byId('single').addEventListener('click', () => printDialog([printable(draft())]));
+byId('export').addEventListener('click', () => {
+    const items = checked.size ? cases.filter(item => checked.has(item.id)) : visible;
+    if (dirty && !confirm('Der Sammelexport verwendet nur gespeicherte Cases. Trotzdem fortfahren?')) return;
+    printDialog(items.map(printable));
+});
+pdfForm.addEventListener('input', tally);
+pdfForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = byId('download');
+    if (button.disabled) return;
+    button.disabled = true;
+    feedback('pdf-error');
+    try {
+        const labels = [];
+        for (const row of pdfItems.children) {
+            const amount = row.querySelector('input').valueAsNumber;
+            if (amount + labels.length > 1000) throw new Error('Bitte verteile mehr als 1000 Labels auf mehrere PDFs.');
+            for (let n = 0; n < amount; n++) labels.push(row.labelData);
+        }
+        if (reserve.checked) labels.push({ name: '', owner, contents: '' });
+        const pdf = await createPdf(labels, { logo, cutline: byId('cut').checked, startBottom: bottom() });
+        const name = labels.length === 1 ? 'Tourlabel-' + labels[0].name.replace(/[^\p{L}\p{N}._-]+/gu, '-') : 'Tourlabels';
+        pdf.save(name + '.pdf');
+        bootstrap.Modal.getInstance(byId('export-dialog')).hide();
+    } catch (error) {
+        feedback('pdf-error', error.message);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+categoryOptions();
+show(cases.find(item => item.id === selected) || cases[0] || blank);

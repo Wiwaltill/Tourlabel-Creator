@@ -1,0 +1,102 @@
+<?php
+declare(strict_types=1);
+
+function respond(array $data, int $status = 200): never
+{
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code($status);
+    echo json_encode($data, JSON_THROW_ON_ERROR);
+    exit;
+}
+
+function handlePost(PDO $db, Cases $cases, array $user, array $config, string $action): never
+{
+    $id = (int)rawPost('id');
+    $version = (int)rawPost('version');
+    switch ($action) {
+        case 'save':
+            respond(['case' => $cases->get($cases->save($_POST))]);
+        case 'archive':
+            $cases->archive($id, $version, true);
+            respond(['message' => 'Case archiviert.']);
+        case 'restore':
+            $cases->archive($id, $version, false);
+            respond(['message' => 'Case wiederhergestellt.']);
+        case 'delete':
+            $cases->delete($id, $version);
+            respond(['message' => 'Case gelöscht.']);
+        case 'share':
+            $grants = $_POST['grants'] ?? [];
+            if (!is_array($grants)) {
+                throw new DomainException('Bitte prüfe die Freigaben.');
+            }
+            $cases->share($id, $version, $grants);
+            redirect('index.php?case=' . $id, 'Freigaben gespeichert.');
+        case 'profile':
+            changeProfile($db, $user);
+            redirect('index.php?page=profile', 'Profil gespeichert.');
+    }
+    if ($user['role'] !== 'admin') {
+        throw new DomainException('Nur Administratoren können diese Aktion ausführen.');
+    }
+    switch ($action) {
+        case 'add_user':
+            addLocalUser($db, value($_POST,'name'), value($_POST,'email'), rawPost('password'), value($_POST,'role'));
+            redirect('index.php?page=team', 'Konto angelegt.');
+        case 'update_user':
+            updateAccount($db, $id, value($_POST,'role'), isset($_POST['active']), rawPost('password'));
+            if ($id === $user['id']) {
+                clearLogin();
+                redirect('index.php?page=login&local=1', 'Konto gespeichert. Bitte melde dich erneut an.');
+            }
+            redirect('index.php?page=team', 'Konto gespeichert.');
+        case 'design':
+            saveBrand($db);
+            redirect('index.php?page=system', 'Design gespeichert.');
+        case 'import':
+            $count = importCases($db, $cases, uploaded('file', 10485760) ?? '', isset($_POST['use_design']));
+            redirect('index.php', $count === 1 ? 'Ein Case importiert.' : "$count Cases importiert.");
+        case 'portal':
+            configurePortal($db, $config);
+            redirect('index.php?page=system', 'Portalverbindung geprüft und gespeichert. Rollen vergibst du unter „Team“.');
+        case 'sync':
+            if (!$config) {
+                throw new DomainException('Bitte verbinde zuerst das Produktionsportal.');
+            }
+            $accounts = portalClient($config)->accounts();
+            $db->beginTransaction();
+            syncAccounts($db, $config, $accounts);
+            $db->commit();
+            redirect('index.php?page=team', 'Freigaben abgeglichen.');
+        case 'disconnect':
+            $db->beginTransaction();
+            $db->exec("DELETE FROM settings WHERE key IN ('portal','portal_brand','brand_time','synced','granted')");
+            setImage($db, 'portal', null);
+            $db->commit();
+            redirect('index.php?page=system', 'Kopplung entfernt.');
+        default:
+            throw new DomainException('Unbekannte Aktion.');
+    }
+}
+
+function deliverImage(PDO $db, ?array $user, array $brand, string $key): never
+{
+    if ($key === 'avatar' && $user) {
+        if ($user['issuer'] !== null) {
+            sendImage($_SESSION['avatar'] ?? null);
+        }
+        $key = 'avatar' . $user['id'];
+    } elseif ($key !== $brand['logo'] && (!$user || $key !== $brand['print_logo'])) {
+        sendImage(null);
+    }
+    sendImage(query($db, 'SELECT data FROM images WHERE key=?', [$key])->fetchColumn() ?: null);
+}
+
+function safeError(Throwable $error): string
+{
+    if ($error instanceof DomainException || $error instanceof InvalidArgumentException || get_class($error) === RuntimeException::class) {
+        return $error->getMessage();
+    }
+    error_log('Tourlabel Creator: ' . get_class($error) . ' in ' . basename($error->getFile()) . ':' . $error->getLine());
+    return 'Aktion fehlgeschlagen. Prüfe Schreibrechte, Serverprotokoll und Speicherkapazität.';
+}
