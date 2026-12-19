@@ -5,14 +5,16 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import tempfile
 import time
+import zlib
 from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import build_opener, HTTPCookieProcessor
+from urllib.request import build_opener, HTTPCookieProcessor, Request
 
 ROOT = Path(__file__).resolve().parents[1]
 PASSWORD = 'Test-Passwort-01'
@@ -45,6 +47,52 @@ class Client:
 
     def cases(self, archived=False):
         return self.library(archived)['cases']
+
+
+def png(width, height):
+    # A complete one-bit grayscale PNG keeps even the 40 MP boundary fixture small.
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+
+    header = struct.pack('>IIBBBBB', width, height, 1, 0, 0, 0, 0)
+    pixels = zlib.compress(bytes((1 + (width + 7) // 8) * height))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + chunk(b'IDAT', pixels) + chunk(b'IEND', b'')
+
+
+def exercise_logos(admin):
+    design = dict(action='design', company_name='Demo', primary_color='#123456', header_color='#123456',
+                  theme='system')
+
+    def upload(field, image, owner):
+        fields = dict(design, csrf=admin.csrf, print_owner=owner)
+        parts = [f'Content-Disposition: form-data; name="{key}"\r\n\r\n{value}'.encode()
+                 for key, value in fields.items()]
+        parts.append(f'Content-Disposition: form-data; name="{field}"; filename="test.png"\r\n'
+                     'Content-Type: image/png\r\n\r\n'.encode() + image)
+        body = b'--logo-test\r\n' + b'\r\n--logo-test\r\n'.join(parts) + b'\r\n--logo-test--\r\n'
+        request = Request(admin.base + 'index.php?page=system', body,
+                          {'Content-Type': 'multipart/form-data; boundary=logo-test'})
+        with admin.opener.open(request, timeout=5) as response:
+            return response.read().decode()
+
+    def check_logo(key, image, owner):
+        library = admin.library()
+        assert library['owner'] == owner and library['logo'].endswith('&key=' + key)
+        with admin.opener.open(admin.base + library['logo'], timeout=5) as response:
+            assert response.headers['Content-Type'] == 'image/png' and response.read() == image
+
+    local, override = png(8000, 5000), png(7330, 4121)
+    assert 'alert-success' in upload('local', local, 'Firma')
+    check_logo('local', local, 'Firma')
+    assert 'alert-success' in upload('print', override, 'Druck')
+    check_logo('print', override, 'Druck')
+    for rejected, reason in ((png(8000, 5001), '40 Megapixel'), (png(8193, 1), '8.192 Pixel'),
+                             (b'no PNG', 'gültiges Bild')):
+        response = upload('print', rejected, 'Fehler')
+        assert 'alert-danger' in response and reason in response
+        check_logo('print', override, 'Druck')
+    admin.request('index.php?page=system', remove_print=1, **design)
+    check_logo('local', local, 'Demo')
 
 
 def exercise_items(admin, crew, staff):
@@ -218,6 +266,7 @@ def exercise(base):
     staff.request(action='login', email='team@example.org', password=PASSWORD)
     exercise_items(admin, crew, staff)
     exercise_bulk(admin, crew, staff)
+    exercise_logos(admin)
     assert 'Anmelden' in admin.request(action='logout')
     assert 'id="library"' not in admin.request()
 

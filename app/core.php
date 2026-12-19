@@ -11,6 +11,7 @@ const DEFAULT_BRAND = [
     'company_name' => '', 'primary_color' => '#0d6efd', 'header_color' => '#0d6efd', 'theme' => 'system',
 ];
 const DB_FILE = __DIR__ . '/../storage/tourlabels.sqlite';
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 function esc(string|int $text): string
 {
@@ -169,14 +170,20 @@ function installApp(): void
     }
 }
 
-function uploaded(string $key, int $max = 5242880): ?string
+function uploaded(string $key): ?string
 {
     $file = $_FILES[$key] ?? null;
     if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) {
         return null;
     }
-    if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] < 1 || $file['size'] > $max || !is_uploaded_file($file['tmp_name'])) {
-        throw new DomainException('Upload fehlgeschlagen. Prüfe Dateigröße und Uploadlimit des Servers.');
+    if ($file['error'] === UPLOAD_ERR_INI_SIZE) {
+        throw new DomainException('Das Bild überschreitet das Uploadlimit des Webservers (' . ini_get('upload_max_filesize') . ').');
+    }
+    if ($file['error'] === UPLOAD_ERR_FORM_SIZE || $file['size'] > IMAGE_MAX_BYTES) {
+        throw new DomainException('Die Bilddatei darf beim Hochladen höchstens 5 MiB groß sein.');
+    }
+    if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] < 1 || !is_uploaded_file($file['tmp_name'])) {
+        throw new DomainException('Upload fehlgeschlagen. Bitte wähle das Bild erneut aus.');
     }
     $bytes = file_get_contents($file['tmp_name']);
     if ($bytes === false) {
@@ -185,12 +192,24 @@ function uploaded(string $key, int $max = 5242880): ?string
     return $bytes;
 }
 
-function imageType(string $bytes): string
+function imageType(string $bytes, string $key = ''): string
 {
+    if (strlen($bytes) > IMAGE_MAX_BYTES) {
+        throw new DomainException('Die Bilddatei darf beim Hochladen höchstens 5 MiB groß sein.');
+    }
     $info = @getimagesizefromstring($bytes);
-    if (!$info || strlen($bytes) > 5242880 || !in_array($info['mime'], ['image/png','image/jpeg','image/webp'], true)
-        || min($info[0], $info[1]) < 1 || max($info[0], $info[1]) > 8192 || $info[0] * $info[1] > 25000000) {
-        throw new DomainException('Bitte verwende PNG, JPEG oder WebP mit höchstens 5 MB, 8192 px je Seite und 25 Megapixeln.');
+    if (!$info || !in_array($info['mime'], ['image/png','image/jpeg','image/webp'], true) || min($info[0], $info[1]) < 1) {
+        throw new DomainException('Bitte wähle ein gültiges Bild im Format PNG, JPEG oder WebP.');
+    }
+    [$width, $height] = $info;
+    if (max($width, $height) > 8192) {
+        throw new DomainException("Das Bild hat $width × $height Pixel. Pro Seite sind höchstens 8.192 Pixel möglich.");
+    }
+    // Only admin-supplied logos get the larger fallback when browser resizing is unavailable.
+    $limit = in_array($key, ['local', 'print'], true) ? 40 : 25;
+    if ($width * $height > $limit * 1_000_000) {
+        $mp = number_format($width * $height / 1_000_000, 1, ',', '.');
+        throw new DomainException("Das Bild hat $width × $height Pixel ($mp Megapixel). Erlaubt sind bis zu $limit Megapixel.");
     }
     return $info['mime'];
 }
@@ -201,20 +220,20 @@ function setImage(PDO $db, string $key, ?string $bytes): void
         query($db, 'DELETE FROM images WHERE key=?', [$key]);
         return;
     }
-    imageType($bytes);
+    imageType($bytes, $key);
     $write = $db->prepare('INSERT OR REPLACE INTO images(key,data) VALUES (?,?)');
     $write->bindValue(1, $key);
     $write->bindValue(2, $bytes, PDO::PARAM_LOB);
     $write->execute();
 }
 
-function sendImage(?string $bytes): never
+function sendImage(?string $bytes, string $key = ''): never
 {
     if (!$bytes) {
         http_response_code(404);
         exit;
     }
-    header('Content-Type: ' . imageType($bytes));
+    header('Content-Type: ' . imageType($bytes, $key));
     header('Content-Length: ' . strlen($bytes));
     echo $bytes;
     exit;

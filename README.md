@@ -69,7 +69,9 @@ Wie im Stromplaner starten neue Portal-Konten als **Freelancer**. Ein Admin kann
 
 **System → Corporate Design** verwaltet lokal Firmenname, Logo, Hauptfarbe, Headerfarbe und Hell-/Dunkelmodus. Für das zentrale Design unter **System → Single Sign-on** die Option **Firmenname, Logo, Farben und Darstellung vom Portal übernehmen** aktivieren und die Verbindung prüfen und speichern. Die App prüft bei angemeldeten Besuchen alle fünf Minuten auf Änderungen. Bei einer fehlgeschlagenen Aktualisierung bleibt das zuletzt gespeicherte Design erhalten. Eine persönliche Wahl der Darstellung im Browser hat Vorrang.
 
-Für die Druckvorlage werden automatisch Firma und Logo verwendet. Ein abweichender Owner und ein eigenes Drucklogo unter **System** haben Vorrang. Pro Case kann ein weiterer Owner eingetragen werden. Die Druckvorgaben gelten auch für bereits gespeicherte Cases. PNG, JPEG und WebP werden bis 5 MiB, 8.192 Pixel pro Seite und 25 Megapixel unterstützt. PHP-Uploadlimits berücksichtigen.
+Für die Druckvorlage werden automatisch Firma und Logo verwendet. Ein abweichender Owner und ein eigenes Drucklogo unter **System** haben Vorrang. Pro Case kann ein weiterer Owner eingetragen werden. Die Druckvorgaben gelten auch für bereits gespeicherte Cases.
+
+Für **Firmenlogo** und **Abweichendes Drucklogo** kannst du PNG, JPEG oder WebP auswählen. Große Logos verkleinert der Browser vor dem Hochladen proportional auf höchstens 2.048 Pixel an der längsten Seite. Die Datei auf deinem Gerät bleibt unverändert. Transparente Bereiche erscheinen im Druck weiß. Für die hochgeladene Datei gelten höchstens 5 MiB, 8.192 Pixel je Seite und 40 Megapixel sowie die Uploadlimits des Webservers. Kann der Browser keine kleinere Kopie erstellen, gelten diese Grenzen für das Original. Profil- und Portalbilder bleiben auf 25 Megapixel begrenzt.
 
 ### Cases aus PDFs importieren
 

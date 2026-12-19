@@ -100,6 +100,8 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
         <script type="module" src="assets/editor.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/editor.mjs') ?>"></script>
     <?php elseif ($page === 'import'): ?>
         <script type="module" src="assets/import.mjs"></script>
+    <?php elseif ($page === 'system'): ?>
+        <script type="module" src="assets/logo-upload.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/logo-upload.mjs') ?>"></script>
     <?php endif ?>
 </head>
 <body class="bg-body-tertiary d-flex flex-column min-vh-100">

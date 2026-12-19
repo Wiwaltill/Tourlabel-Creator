@@ -126,7 +126,7 @@ function deliverImage(PDO $db, ?array $user, array $brand, string $key): never
     } elseif ($key !== $brand['logo'] && (!$user || $key !== $brand['print_logo'])) {
         sendImage(null);
     }
-    sendImage(query($db, 'SELECT data FROM images WHERE key=?', [$key])->fetchColumn() ?: null);
+    sendImage(query($db, 'SELECT data FROM images WHERE key=?', [$key])->fetchColumn() ?: null, $key);
 }
 
 function safeError(Throwable $error): string

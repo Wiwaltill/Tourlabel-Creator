@@ -61,17 +61,20 @@ function imageField(string $key, string $label, bool $hasImage): void { ?>
             <img class="logo-preview bg-white rounded border p-1 mb-2" alt="<?= esc($label) ?>" src="<?= esc(imageUrl($key)) ?>">
         <?php endif ?>
         <label class="d-block"><?= esc($label) ?><input type="file" name="<?= $key ?>" class="form-control" accept="image/png,image/jpeg,image/webp"></label>
+        <?php if ($key !== 'avatar'): ?><div class="form-text" role="status" data-logo-status hidden></div><?php endif ?>
         <?php if ($hasImage): ?><label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="remove_<?= $key ?>"> Bild entfernen</label><?php endif ?>
     </div>
 <?php }
 
 function systemView(PDO $db, array $brand, array $config): void {
-    $central = !empty($config['use_brand']); ?>
+    $central = !empty($config['use_brand']);
+    $uploadLimit = ini_parse_quantity(ini_get('upload_max_filesize'));
+    $maxBytes = $uploadLimit > 0 ? min($uploadLimit, IMAGE_MAX_BYTES) : IMAGE_MAX_BYTES; ?>
     <h1 class="h3 mb-4">System</h1>
     <div class="vstack gap-4">
         <section id="design" class="card card-body">
             <h2 class="h5 mb-3"><?= icon('palette') ?> Corporate Design</h2>
-            <form method="post" enctype="multipart/form-data" class="vstack gap-3"><?php csrf('design') ?>
+            <form method="post" enctype="multipart/form-data" class="vstack gap-3" data-logo-limit="<?= $maxBytes ?>"><?php csrf('design') ?>
                 <?php if ($central): ?>
                     <p class="mb-0">Firmenname, Logo, Farben und Darstellung kommen aus dem <a href="#portal">Produktionsportal</a>. Die lokalen Einstellungen bleiben gespeichert.</p>
                     <div class="brand-sample d-flex align-items-center gap-2 rounded px-3 py-2">
@@ -95,7 +98,7 @@ function systemView(PDO $db, array $brand, array $config): void {
                 <p class="mb-0">Alle Labels verwenden automatisch den Firmennamen und das Firmenlogo. Hier kannst du eigene Vorgaben für den Druck hinterlegen.</p>
                 <label>Owner auf dem Label<input class="form-control" name="print_owner" value="<?= esc(setting($db,'print_owner','')) ?>" placeholder="<?= esc($brand['company_name']) ?>" maxlength="120"></label>
                 <?php imageField('print','Abweichendes Drucklogo', $brand['print_logo'] === 'print') ?>
-                <div class="form-text">PNG, JPEG oder WebP bis 5 MB. Transparente Logos erscheinen auf dem Label vor weißem Hintergrund.</div>
+                <div class="form-text">PNG, JPEG oder WebP. Große Logos verkleinert dein Browser vor dem Hochladen. Transparente Bereiche erscheinen auf dem Label weiß.</div>
                 <button class="btn btn-primary align-self-start"><?= icon('floppy') ?> Design speichern</button>
             </form>
         </section>
