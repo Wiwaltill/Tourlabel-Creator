@@ -133,6 +133,23 @@ section, .card { scroll-margin-top: 5rem; }
     border-radius: var(--bs-border-radius);
 }
 .position-grid .form-control { min-width: 0; padding-inline: .6rem; }
+.item-description { min-width: 0; }
+.template-suggestions {
+    display: block;
+    top: calc(100% + .25rem);
+    width: 100%;
+    min-width: 0;
+    max-height: min(15rem, 35dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.template-suggestions.above { top: auto; bottom: calc(100% + .25rem); }
+.template-suggestions .dropdown-item {
+    padding: .5rem .75rem;
+    cursor: pointer;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .item-icon {
     --bs-btn-color: var(--bs-secondary-color);
     --bs-btn-hover-bg: var(--bs-tertiary-bg);
@@ -174,5 +191,6 @@ button[data-move]:enabled {
         gap: .2rem;
     }
     .position-grid .form-control { padding-inline: .35rem; }
+    .template-suggestions { left: -4rem; width: calc(100% + 4rem); }
     .item-icon { padding-inline: .2rem; }
 }

@@ -91,7 +91,11 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                                 <div class="position-grid">
                                     <button type="button" class="btn item-icon" data-move aria-keyshortcuts="ArrowUp ArrowDown" title="Ziehen oder mit den Pfeiltasten verschieben"><?= icon('grip-vertical') ?></button>
                                     <input type="number" class="form-control" data-quantity min="1" max="9999" step="1" inputmode="numeric" placeholder="–" title="Menge, leer für Positionen ohne Mengenangabe">
-                                    <input class="form-control" data-description required maxlength="3000" placeholder="z. B. Kaltgerätekabel" autocomplete="off">
+                                    <div class="item-description position-relative">
+                                        <input class="form-control" data-description required maxlength="3000" placeholder="z. B. Kaltgerätekabel" autocomplete="off"
+                                            role="combobox" aria-autocomplete="list" aria-expanded="false">
+                                        <div class="template-suggestions dropdown-menu shadow-sm" role="listbox" aria-label="Passende Vorlagen" hidden></div>
+                                    </div>
                                     <?php if ($admin): ?><button type="button" class="btn item-icon" data-bookmark title="Als Vorlage speichern"><?= icon('bookmark-plus') ?></button><?php endif ?>
                                     <button type="button" class="btn item-icon" data-remove title="Position entfernen"><?= icon('trash3') ?></button>
                                 </div>
