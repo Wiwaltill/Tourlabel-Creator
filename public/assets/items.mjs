@@ -1,6 +1,6 @@
 import { enableReorder } from './reorder.mjs';
 import { itemText, postForm } from './forms.mjs';
-import { findTemplates } from './template-search.mjs';
+import { findTemplates, suggestionItems } from './template-search.mjs';
 import { enableSuggestions } from './template-suggestions.mjs';
 
 const byId = id => document.getElementById(id);
@@ -54,7 +54,7 @@ export function setItems(items, canEdit) {
     refreshLabels();
 }
 
-export function setupItems(catalog, onChange) {
+export function setupItems(catalog, onChange, cases = []) {
     function changed() {
         refreshLabels();
         onChange();
@@ -78,7 +78,7 @@ export function setupItems(catalog, onChange) {
     }
 
     byId('add-item').addEventListener('click', () => add());
-    enableSuggestions(list, () => catalog.items, onChange);
+    enableSuggestions(list, () => suggestionItems(catalog.items, cases), onChange);
     list.addEventListener('input', event => {
         if (event.target.hasAttribute('data-quantity')) delete event.target.dataset.useDefault;
         if (event.target.hasAttribute('data-description')) {

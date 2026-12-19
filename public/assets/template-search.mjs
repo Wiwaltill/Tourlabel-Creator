@@ -8,6 +8,22 @@ function searchKeys(text) {
     ];
 }
 
+// Only use cases the server supplied to this viewer. A case contributes
+// its spelling, never a default quantity or a new shared template.
+export function suggestionItems(templates, cases) {
+    const unique = new Map();
+    function add(item) {
+        const key = item.description.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('de');
+        if (key && !unique.has(key)) unique.set(key, item);
+    }
+    for (const template of templates) add(template);
+    for (const entry of cases) {
+        if (entry.archived) continue;
+        for (const { description } of entry.items) add({ description: description.trim() });
+    }
+    return [...unique.values()];
+}
+
 export function findTemplates(items, text) {
     if (!text.trim()) return items.slice();
     const [query, alias] = searchKeys(text);

@@ -1,7 +1,7 @@
 import { findTemplates } from './template-search.mjs';
 
 // Keep focus in the text field. Typing alone never commits a suggestion.
-export function enableSuggestions(list, getTemplates, onChange) {
+export function enableSuggestions(list, getSuggestions, onChange) {
     let field, menu, matches, selected;
 
     function close() {
@@ -16,7 +16,7 @@ export function enableSuggestions(list, getTemplates, onChange) {
     function choose(index) {
         const item = matches[index];
         const quantity = field.closest('.position-grid').querySelector('[data-quantity]');
-        if (quantity.hasAttribute('data-use-default')) quantity.value = item.quantity;
+        if (item.quantity != null && quantity.hasAttribute('data-use-default')) quantity.value = item.quantity;
         field.value = item.description;
         field.setCustomValidity('');
         field.focus({ preventScroll: true });
@@ -26,7 +26,7 @@ export function enableSuggestions(list, getTemplates, onChange) {
 
     function show(input) {
         close();
-        matches = findTemplates(getTemplates(), input.value).slice(0, 12);
+        matches = findTemplates(getSuggestions(), input.value).slice(0, 50);
         if (!matches.length) return;
         field = input;
         menu = field.nextElementSibling;
@@ -38,10 +38,13 @@ export function enableSuggestions(list, getTemplates, onChange) {
             option.setAttribute('role', 'option');
             option.setAttribute('aria-selected', 'false');
             option.className = 'dropdown-item';
+            const template = item.quantity != null;
+            option.title = template ? 'Vorlage' : 'Aus gespeicherten Cases';
+            option.setAttribute('aria-description', option.title);
             const icon = document.createElement('i');
-            icon.className = 'bi bi-bookmark-star';
+            icon.className = template ? 'bi bi-bookmark-star' : 'bi bi-box-seam';
             icon.setAttribute('aria-hidden', 'true');
-            option.append(icon, (useDefault ? item.quantity + '× ' : '') + item.description);
+            option.append(icon, (template && useDefault ? item.quantity + '× ' : '') + item.description);
             option.addEventListener('click', () => choose(index));
             menu.append(option);
         }

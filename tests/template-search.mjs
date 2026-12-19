@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findTemplates } from '../public/assets/template-search.mjs';
+import { findTemplates, suggestionItems } from '../public/assets/template-search.mjs';
 
 const catalog = (...names) => Object.freeze(names.map((description, i) =>
     Object.freeze({ description, quantity: i + 1 })));
@@ -29,4 +29,24 @@ test('empty search lists the whole catalog, unmatched input stays free text', ()
     assert.deepEqual(findTemplates(items, 'Kein Treffer'), []);
     assert.deepEqual(findTemplates(items, '-'), []);
     assert.deepEqual(findTemplates([], 'kabel'), []);
+});
+
+test('duplicate descriptions retain the template quantity and never copy case quantities', () => {
+    const templates = catalog('Adapter', 'Kabel für Ton');
+    const items = suggestionItems(templates, [
+        { archived: false, items: catalog('  KABEL fu\u0308r   Ton ', 'Kabel für Licht') },
+        { archived: false, items: catalog('kabel   für LICHT') },
+    ]);
+    assert.deepEqual(items, [...templates, { description: 'Kabel für Licht' }]);
+    assert.deepEqual(findTemplates(items, 'fuer'), [templates[1], { description: 'Kabel für Licht' }]);
+});
+
+test('suggestions follow saved cases and ignore archived cases and blank descriptions', () => {
+    const active = { archived: false, items: [{ description: 'Messgerät', quantity: null }] };
+    const cases = [active, { archived: true, items: catalog('Altgerät') }, { archived: false, items: catalog('', '  ') }];
+    assert.deepEqual(suggestionItems([], cases), [{ description: 'Messgerät' }]);
+    active.items = catalog('Mikrofon');
+    assert.deepEqual(suggestionItems([], cases), [{ description: 'Mikrofon' }]);
+    active.archived = true;
+    assert.deepEqual(suggestionItems([], cases), []);
 });

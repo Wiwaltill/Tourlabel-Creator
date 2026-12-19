@@ -94,7 +94,7 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                                     <div class="item-description position-relative">
                                         <input class="form-control" data-description required maxlength="3000" placeholder="z. B. Kaltgerätekabel" autocomplete="off"
                                             role="combobox" aria-autocomplete="list" aria-expanded="false">
-                                        <div class="template-suggestions dropdown-menu shadow-sm" role="listbox" aria-label="Passende Vorlagen" hidden></div>
+                                        <div class="template-suggestions dropdown-menu shadow-sm" role="listbox" aria-label="Vorschläge aus Vorlagen und Cases" hidden></div>
                                     </div>
                                     <?php if ($admin): ?><button type="button" class="btn item-icon" data-bookmark title="Als Vorlage speichern"><?= icon('bookmark-plus') ?></button><?php endif ?>
                                     <button type="button" class="btn item-icon" data-remove title="Position entfernen"><?= icon('trash3') ?></button>

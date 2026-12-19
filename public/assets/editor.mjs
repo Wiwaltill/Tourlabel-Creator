@@ -187,7 +187,7 @@ byId('clear').addEventListener('click', () => {
     renderList();
 });
 form.addEventListener('input', updatePreview);
-setupItems(catalog, updatePreview);
+setupItems(catalog, updatePreview, cases);
 
 let timer;
 async function save(action) {
