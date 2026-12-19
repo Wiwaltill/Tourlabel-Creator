@@ -84,7 +84,7 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
     <script src="assets/theme.js"></script>
     <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
-    <link rel="stylesheet" href="assets/app.css">
+    <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/../public/assets/app.css') ?>">
     <link rel="icon" href="assets/tourlabel.svg">
     <style>:root {
         --brand: <?= esc($accent) ?>;
@@ -97,7 +97,9 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
     <script defer src="assets/app.js"></script>
     <?php if ($editor): ?>
         <script defer src="assets/vendor/jspdf/jspdf.umd.min.js"></script>
-        <script type="module" src="assets/editor.mjs"></script>
+        <script type="module" src="assets/editor.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/editor.mjs') ?>"></script>
+    <?php elseif ($page === 'import'): ?>
+        <script type="module" src="assets/import.mjs"></script>
     <?php endif ?>
 </head>
 <body class="bg-body-tertiary d-flex flex-column min-vh-100">

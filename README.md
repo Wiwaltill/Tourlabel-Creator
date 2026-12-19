@@ -40,7 +40,7 @@ Portalidentitäten werden über Aussteller und unveränderliche Konto-ID zugeord
 
 | Rolle | Sichtbare Cases | Bearbeitung | Administration |
 | --- | --- | --- | --- |
-| Admin | Alle | Alle aktiven Cases | Alle Freigaben, Archiv, Löschen, Team und System |
+| Admin | Alle | Alle aktiven Cases | Alle Freigaben, Archiv, Löschen, Vorlagen, PDF-Import, Team und System |
 | Nutzer | Alle | Alle aktiven Cases | Eigene Cases verwalten |
 | Freelancer | Eigene und explizit freigegebene | Eigene und mit Bearbeitungsrecht freigegebene aktive Cases | Eigene Cases verwalten |
 
@@ -48,7 +48,10 @@ Wie im Stromplaner starten neue Portal-Konten als **Freelancer**. Ein Admin kann
 
 ## Cases und Druck
 
-- Über **Neues Case** einen Namen und pro Zeile einen Inhalt eintragen, etwa `2x XLR-Kabel 10 m`. Die Vorschau ergänzt fehlende Aufzählungsstriche. Die optionale Kategorie dient als Filter und erscheint nicht auf dem Label.
+- Über **Neues Case** einen Namen eintragen. Die optionale Kategorie dient als Filter und erscheint nicht auf dem Label.
+- Mit **Position hinzufügen** eine Zeile für Menge und Bezeichnung anlegen. Die Menge ist mit 1 vorbelegt und kann für Positionen ohne Mengenangabe leer bleiben. Die Eingabetaste in der Bezeichnung fügt darunter eine neue Zeile ein.
+- Zum Sortieren eine Position links am Griff ziehen oder den Griff mit der Tabulatortaste auswählen und die Pfeiltasten ↑ und ↓ verwenden. Mit **Esc** lässt sich das Ziehen abbrechen. Die Reihenfolge gilt auch für die Druckvorschau und die PDFs.
+- Unter **Vorlagen** eine häufig verwendete Position suchen und einfügen, etwa ein Kaltgerätekabel. Alle mit Bearbeitungsrecht können die eingefügte Kopie anpassen. Admins können über das Lesezeichen neben einer Position oder über **Vorlagen → Neu** eigene Vorlagen fürs Team anlegen. Änderungen und Löschungen im Vorlagenkatalog lassen bereits eingefügte Positionen unverändert.
 - **Speichern** übernimmt den Stand in die Datenbank. Wenn zwischenzeitlich jemand anderes das Case geändert hat, bleibt der eigene Entwurf sichtbar und die App meldet den Konflikt. Über **… → Duplizieren** lässt sich ein ähnliches Case anlegen.
 - **Einzel-PDF** verwendet die aktuelle Vorschau. **PDF exportieren** verwendet die gespeicherten Cases der gefilterten Liste. Mit Häkchen lässt sich eine Auswahl auch über verschiedene Suchbegriffe hinweg zusammenstellen. Im Exportdialog Reihenfolge und Stückzahl festlegen.
 - Bei einem teilweise benutzten Bogen unten beginnen. Bei Bedarf eine magentafarbene Schnittkontur und ein zusätzliches Leerlabel mit Firmenlogo und Owner ausgeben. Pro Case sind 1 bis 99 Exemplare möglich, pro Export bis zu 1.000 reguläre Labels.
@@ -57,34 +60,21 @@ Wie im Stromplaner starten neue Portal-Konten als **Freelancer**. Ein Admin kann
 
 ### Branding
 
-**System → Corporate Design** verwaltet lokal Firmenname, Logo, Hauptfarbe, Headerfarbe und Hell-/Dunkelmodus. Bei Übernahme aus dem Portal aktualisiert die App das Erscheinungsbild bei angemeldeten Besuchen nach fünf Minuten. Bei einer fehlgeschlagenen Aktualisierung bleibt das zuletzt gespeicherte Design erhalten. Eine persönliche Wahl der Darstellung im Browser hat Vorrang.
+**System → Corporate Design** verwaltet lokal Firmenname, Logo, Hauptfarbe, Headerfarbe und Hell-/Dunkelmodus. Für das zentrale Design unter **System → Single Sign-on** die Option **Firmenname, Logo, Farben und Darstellung vom Portal übernehmen** aktivieren und die Verbindung prüfen und speichern. Die App prüft bei angemeldeten Besuchen alle fünf Minuten auf Änderungen. Bei einer fehlgeschlagenen Aktualisierung bleibt das zuletzt gespeicherte Design erhalten. Eine persönliche Wahl der Darstellung im Browser hat Vorrang.
 
 Für die Druckvorlage werden automatisch Firma und Logo verwendet. Ein abweichender Owner und ein eigenes Drucklogo unter **System** haben Vorrang. Pro Case kann ein weiterer Owner eingetragen werden. Die Druckvorgaben gelten auch für bereits gespeicherte Cases. PNG, JPEG und WebP werden bis 5 MiB, 8.192 Pixel pro Seite und 25 Megapixel unterstützt. PHP-Uploadlimits berücksichtigen.
 
-### Bestehende Cases importieren
+### Cases aus PDFs importieren
 
-Admins können unter **System → Cases importieren** eine UTF-8-JSON-Datei mit 1 bis 500 Cases einlesen. Nur die Felder `name`, `owner`, `category` und `contents` werden übernommen. Ein Import legt neue Cases an und ersetzt keine gespeicherten Einträge. Der Import wird bei einem ungültigen Eintrag vollständig zurückgerollt.
+1. Als Admin in der Case-Liste auf **PDF importieren** klicken und eine oder mehrere Dateien auswählen oder in das Feld ziehen. Die App erkennt Tourlabels mit den Feldern „Owner“, „Case“ und „Contents“ aus der InDesign-Vorlage und den eigenen Exporten. Die PDFs müssen markierbaren Text enthalten. Scans ohne Textebene und passwortgeschützte Dateien werden nicht unterstützt.
+2. Die erkannten Cases aufklappen und die Positionen, Mengen und Reihenfolge prüfen. Leerlabels werden übersprungen. Namen, die bereits in der Case-Liste, im Archiv oder weiter oben in der Auswahl vorkommen, sind zunächst abgewählt. Ein Häkchen legt eine zusätzliche Kopie an.
+3. Bei Bedarf abweichende Owner übernehmen und die Auswahl bestätigen. Der Import ergänzt die gespeicherten Cases. Das konfigurierte Drucklogo, der Standard-Owner und die Zugriffsrechte bestehender Cases bleiben erhalten. Bei einem Fehler beim Speichern wird die ganze Auswahl zurückgerollt.
 
-```json
-{
-  "tourlabels": 1,
-  "company_name": "Beispielfirma",
-  "cases": [
-    {
-      "name": "Kabelcase",
-      "owner": "",
-      "category": "Ton",
-      "contents": "4x XLR-Kabel 10 m\n2x Adapter"
-    }
-  ]
-}
-```
-
-Die Option **Owner und Drucklogo aus der Datei für alle Labels übernehmen** setzt die Druckvorgaben dieser Installation. Das optionale Feld `print_logo` enthält das Bild als Base64 ohne Daten-URL-Präfix. Fehlt es, wird bei aktivierter Option wieder das Firmenlogo verwendet. Für eine unveränderte Portalvorlage die Option ausgeschaltet lassen.
+Die App liest die PDFs lokal im Browser. Nur die ausgewählten Case-Daten werden an die eigene Installation gesendet. Pro PDF sind maximal 25 MiB und 500 Seiten möglich, pro Import insgesamt 500 Cases. Die App benötigt keine separate Importdatei.
 
 ## Sicherung und Updates
 
-Die SQLite-Datei enthält Cases, Bilder, Rollen, Passwort-Hashes und gegebenenfalls den Kopplungsschlüssel. Zugriffsrechte auf den Webserver-Benutzer beschränken und Sicherungen privat aufbewahren. Für eine konsistente Sicherung während des Betriebs die SQLite-Backup-Funktion nutzen, etwa mit `sqlite3 storage/tourlabels.sqlite ".backup '/privater/pfad/tourlabels.sqlite'"`. Alternativ den Betrieb kurz unterbrechen und die Datenbank sichern. Beim Aktualisieren den Ordner `storage/` erhalten.
+Die SQLite-Datei enthält Cases, Bilder, Rollen, Passwort-Hashes und gegebenenfalls den Kopplungsschlüssel. Zugriffsrechte auf den Webserver-Benutzer beschränken und Sicherungen privat aufbewahren. Für eine konsistente Sicherung während des Betriebs die SQLite-Backup-Funktion nutzen, etwa mit `sqlite3 storage/tourlabels.sqlite ".backup '/privater/pfad/tourlabels.sqlite'"`. Alternativ den Betrieb kurz unterbrechen und die Datenbank sichern. Beim Aktualisieren den Ordner `storage/` erhalten. Die App erweitert die Datenbank beim ersten Aufruf automatisch. Bestehende Inhalte werden zeilenweise in Positionen aufgeteilt. Die ursprünglichen Texte bleiben bis zum nächsten Speichern des jeweiligen Cases erhalten.
 
 ## Tests
 
@@ -94,11 +84,11 @@ php tests/auth.php
 php tests/portal.php
 php tests/portal_integration.php
 python3 tests/test_web.py
-node --test tests/labels.mjs
+node --test tests/*.mjs
 ```
 
-Der optionale Integrationstest nutzt den Quellcode aus `../sso` oder dem in `SSO_ROOT` gesetzten Verzeichnis und eine eigene temporäre Portal-Datenbank. Ohne diesen Checkout wird er übersprungen. Der HTTP-Test startet eine isolierte Installation auf 127.0.0.1. Die PDF-Tests benötigen Node.js 18 oder neuer.
+Der optionale Integrationstest nutzt den Quellcode aus `../sso` oder dem in `SSO_ROOT` gesetzten Verzeichnis und eine eigene temporäre Portal-Datenbank. Ohne diesen Checkout wird er übersprungen. Der HTTP-Test startet eine isolierte Installation auf 127.0.0.1. Die JavaScript-Tests für PDF-Import, PDF-Ausgabe und Sortierung wurden mit Node.js 24 geprüft.
 
 ## Lizenzen
 
-Die Anwendung steht unter der [MIT-Lizenz](LICENSE). Mitgeliefert werden [Bootstrap 5.3.9](public/assets/vendor/bootstrap/LICENSE), [Popper](public/assets/vendor/bootstrap/POPPER-LICENSE.md), [Bootstrap Icons 1.11.3](public/assets/vendor/bootstrap-icons/LICENSE), [jsPDF 4.2.1](public/assets/vendor/jspdf/jspdf-LICENSE.txt) und [Liberation Sans Bold](public/assets/vendor/jspdf/LICENSE_LIBERATION).
+Die Anwendung steht unter der [MIT-Lizenz](LICENSE). Mitgeliefert werden [Bootstrap 5.3.9](public/assets/vendor/bootstrap/LICENSE), [Popper](public/assets/vendor/bootstrap/POPPER-LICENSE.md), [Bootstrap Icons 1.11.3](public/assets/vendor/bootstrap-icons/LICENSE), [jsPDF 4.2.1](public/assets/vendor/jspdf/jspdf-LICENSE.txt), [PDF.js 5.6.205 (Apache-2.0)](public/assets/vendor/pdfjs/LICENSE) und [Liberation Sans Bold](public/assets/vendor/jspdf/LICENSE_LIBERATION).

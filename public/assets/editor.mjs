@@ -1,11 +1,13 @@
 import { preview, createPdf } from './labels.mjs';
+import { setupItems, setItems, readItems } from './items.mjs';
+import { itemText, postForm } from './forms.mjs';
 
 const byId = id => document.getElementById(id);
-const { cases, owner, logo, archive, selected } = JSON.parse(byId('library').textContent);
+const { cases, owner, logo, archive, selected, catalog } = JSON.parse(byId('library').textContent);
 const form = byId('case-form');
 const fields = form.elements;
 const checked = new Set();
-const blank = { id: 0, version: 0, name: '', owner: '', category: '', contents: '', can_edit: true };
+const blank = { id: 0, version: 0, name: '', owner: '', category: '', items: [], can_edit: true };
 let current;
 let previous;
 let dirty = false;
@@ -71,8 +73,8 @@ function renderList() {
         button.type = 'button';
         button.setAttribute('aria-current', String(item.id === current.id));
         button.append(element('span', 'fw-semibold text-break', item.name));
-        const count = item.contents.split('\n').filter(line => line.trim()).length;
-        const meta = [item.category, count + (count === 1 ? ' Eintrag' : ' Einträge'), !item.can_edit && !archive ? 'Nur lesen' : ''];
+        const count = item.items.length;
+        const meta = [item.category, count + (count === 1 ? ' Position' : ' Positionen'), !item.can_edit && !archive ? 'Nur lesen' : ''];
         button.append(element('span', 'small text-body-secondary text-truncate', meta.filter(Boolean).join(' · ')));
         button.addEventListener('click', () => openItem(item));
         const arrow = element('i', 'bi bi-chevron-right text-body-secondary small');
@@ -85,20 +87,24 @@ function renderList() {
 }
 
 function draft() {
-    return Object.fromEntries(['name','category','owner','contents'].map(key => [key, fields.namedItem(key).value]));
+    return {
+        name: fields.namedItem('name').value,
+        category: fields.namedItem('category').value,
+        owner: fields.namedItem('owner').value,
+        items: readItems(),
+    };
 }
 
 function printable(item) {
-    const contents = item.contents.trim().split('\n').map(line => {
-        const text = line.trim();
-        return !text || /^[-•–]/.test(text) ? text : '- ' + text;
-    }).join('\n');
+    const contents = item.items.filter(position => position.description.trim())
+        .map(position => '- ' + itemText(position)).join('\n');
     return { name: item.name.trim(), owner: item.owner.trim() || owner, contents };
 }
 
 function updatePreview() {
     const data = draft();
-    dirty = Object.keys(data).some(key => data[key] !== current[key]);
+    dirty = ['name', 'owner', 'category'].some(key => data[key] !== current[key])
+        || JSON.stringify(data.items) !== JSON.stringify(current.items);
     byId('owner-text').textContent = '· ' + (data.owner.trim() || owner);
     byId('cancel').hidden = !dirty && (!!current.id || !previous);
     byId('save').disabled = busy || (!!current.id && !dirty);
@@ -119,7 +125,8 @@ function show(item, source = item) {
     if (item.id) previous = item;
     byId('editor').hidden = archive && !item.id;
     byId('heading').textContent = !item.id ? 'Neues Case' : item.can_edit ? 'Case bearbeiten' : 'Case ansehen';
-    for (const key of ['id','version','name','owner','contents','category']) fields.namedItem(key).value = source[key];
+    for (const key of ['id','version','name','owner','category']) fields.namedItem(key).value = source[key];
+    setItems(source.items, item.can_edit);
     form.querySelector('fieldset').disabled = !item.can_edit;
     byId('owner-options').open = !!source.owner;
     byId('save').hidden = !item.can_edit;
@@ -180,24 +187,21 @@ byId('clear').addEventListener('click', () => {
     renderList();
 });
 form.addEventListener('input', updatePreview);
+setupItems(catalog, updatePreview);
 
 let timer;
 async function save(action) {
     if (busy) return;
     const data = new FormData(form);
     data.set('action', action);
+    if (action === 'save') data.set('items', JSON.stringify(readItems()));
     busy = true;
     form.querySelector('fieldset').disabled = true;
     byId('save').disabled = true;
     byId('cancel').disabled = true;
     feedback('error');
     try {
-        const response = await fetch('index.php', { method: 'POST', body: data });
-        if (!response.headers.get('content-type')?.includes('application/json')) {
-            throw new Error('Die Sitzung oder Verbindung wurde unterbrochen. Sichere deinen Text vor dem Neuladen.');
-        }
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error);
+        const result = await postForm(data);
         const index = cases.findIndex(item => item.id === current.id);
         if (result.case) {
             if (index >= 0) cases[index] = result.case;
@@ -282,7 +286,9 @@ function printDialog(items) {
     tally();
     bootstrap.Modal.getOrCreateInstance(byId('export-dialog')).show();
 }
-byId('single').addEventListener('click', () => printDialog([printable(draft())]));
+byId('single').addEventListener('click', () => {
+    if (form.reportValidity()) printDialog([printable(draft())]);
+});
 byId('export').addEventListener('click', () => {
     const items = checked.size ? cases.filter(item => checked.has(item.id)) : visible;
     if (dirty && !confirm('Der Sammelexport verwendet nur gespeicherte Cases. Trotzdem fortfahren?')) return;

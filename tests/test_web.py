@@ -1,4 +1,4 @@
-"""Exercise an isolated first install and real requests with two cookie jars."""
+"""Exercise an isolated first install and real requests with separate cookie jars."""
 import html
 import json
 import os
@@ -38,9 +38,69 @@ class Client:
                 self.csrf = token[1]
             return text
 
-    def cases(self):
+    def library(self):
         data = re.search(r'id="library">([^<]+)</script>', self.request())
-        return json.loads(data[1])['cases']
+        return json.loads(data[1])
+
+    def cases(self):
+        return self.library()['cases']
+
+
+def exercise_items(admin, crew, staff):
+    defaults = admin.library()['catalog']
+    assert {'description': 'Kaltgerätekabel', 'quantity': 1} in defaults['items']
+    template = {'description': 'XLR 10 m', 'quantity': 3}
+    create = dict(action='save_template', index='new', version=defaults['version'], **template)
+    rows = [
+        {'name': 'Kabelbox', 'items': [template, {'quantity': 1, 'description': 'Prüfgerät'}]},
+        {'name': 'Zubehör', 'owner': 'Gast', 'items': [{'quantity': None, 'description': 'Set'}]},
+    ]
+    for member in (crew, staff):
+        assert member.library()['catalog'] == defaults
+        member.request('index.php?page=import', status=403)
+        member.request(action='import_pdf', cases=json.dumps(rows), status=422)
+        member.request(status=422, **create)
+        member.request(action='delete_template', version=defaults['version'], index=0, status=422)
+    assert admin.library()['catalog'] == defaults and not admin.cases()
+
+    created = json.loads(admin.request(**create))['catalog']
+    index = len(defaults['items'])
+    assert created['items'][index] == template and created['version'] == defaults['version'] + 1
+    assert crew.library()['catalog'] == created
+    admin.request(action='delete_template', version=defaults['version'], index=index, status=422)
+    admin.request(action='save_template', version=created['version'], index='new', status=422, **template)
+    assert admin.library()['catalog'] == created
+
+    # The browser sends reviewed rows, never the source PDF. A bad second row must roll back the first.
+    assert 'id="pdf-files"' in admin.request('index.php?page=import')
+    broken = {'name': 'Ungültig', 'items': [{'quantity': 0, 'description': 'Kabel'}]}
+    admin.request(action='import_pdf', cases=json.dumps([rows[0], broken]), status=422)
+    assert not admin.cases()
+    result = json.loads(admin.request(action='import_pdf', cases=json.dumps(rows)))
+    assert result['count'] == 2 and not crew.cases()
+    first, second = staff.cases()
+    assert first['items'] == rows[0]['items'] and second['items'] == rows[1]['items']
+    assert second['owner'] == 'Gast' and admin.library()['owner'] == 'Demo'
+
+    # Editing or deleting a template must not change previously saved items.
+    revised = {'description': 'XLR 20 m', 'quantity': 5}
+    edited = json.loads(admin.request(action='save_template', index=index, version=created['version'],
+                                      **revised))['catalog']
+    assert edited['items'][index] == revised and edited['version'] == created['version'] + 1
+    admin.request(action='save_template', index=index, version=created['version'], status=422, **template)
+    assert staff.library()['catalog'] == edited
+    deleted = json.loads(admin.request(action='delete_template', index=index, version=edited['version']))['catalog']
+    assert deleted['items'] == defaults['items'] and deleted['version'] == edited['version'] + 1
+    assert admin.library()['catalog'] == deleted and staff.cases()[0]['items'] == first['items']
+
+    reordered = [first['items'][1], dict(template, quantity=7)]
+    edit = dict(action='save', id=first['id'], version=first['version'], name=first['name'])
+    staff.request(status=422, **edit)
+    staff.request(status=422, items='{}', **edit)
+    saved = json.loads(staff.request(items=json.dumps(reordered), **edit))['case']
+    assert saved['items'] == reordered and saved['version'] == first['version'] + 1
+    assert admin.cases()[0]['items'] == reordered
+    assert staff.cases()[0]['contents'] == '- 1x Prüfgerät\n- 7x XLR 10 m'
 
 
 def exercise(base):
@@ -73,6 +133,12 @@ def exercise(base):
     crew.request(status=422, action='archive', id=shared['id'], version=updated['version'])
     admin.request(action='archive', id=shared['id'], version=updated['version'])
     assert not crew.cases() and not admin.cases()
+    admin.request('index.php?page=team', action='add_user', name='Team',
+                  email='team@example.org', role='user', password=PASSWORD)
+    staff = Client(base)
+    staff.request()
+    staff.request(action='login', email='team@example.org', password=PASSWORD)
+    exercise_items(admin, crew, staff)
     assert 'Anmelden' in admin.request(action='logout')
     assert 'id="library"' not in admin.request()
 

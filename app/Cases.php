@@ -20,6 +20,7 @@ final class Cases
                 owner TEXT NOT NULL DEFAULT '',
                 category TEXT NOT NULL DEFAULT '',
                 contents TEXT NOT NULL DEFAULT '',
+                items TEXT,
                 archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
                 version INTEGER NOT NULL DEFAULT 1,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -32,6 +33,24 @@ final class Cases
                 PRIMARY KEY (case_id, user_id)
             );
             SQL);
+        self::upgrade($db);
+    }
+
+    public static function upgrade(PDO $db): void
+    {
+        // Existing records keep their original text and version until edited.
+        $hasItems = static fn() => in_array('items', $db->query('PRAGMA table_info(cases)')->fetchAll(PDO::FETCH_COLUMN, 1), true);
+        if ($hasItems()) {
+            return;
+        }
+        try {
+            $db->exec('ALTER TABLE cases ADD COLUMN items TEXT');
+        } catch (PDOException $error) {
+            // Another request may have completed the same migration after our check.
+            if (!$hasItems()) {
+                throw $error;
+            }
+        }
     }
 
     // Resolve the current role in SQLite, including on every write. "owner" is
@@ -53,7 +72,60 @@ final class Cases
         foreach (['archived', 'can_edit', 'can_manage'] as $key) {
             $row[$key] = (bool) $row[$key];
         }
+        $row['items'] = isset($row['items'])
+            ? json_decode($row['items'], true, flags: JSON_THROW_ON_ERROR)
+            : self::legacyItems($row['contents']);
         return $row;
+    }
+
+    /** @return list<array{quantity: ?int, description: string}> */
+    private static function legacyItems(string $contents): array
+    {
+        $items = [];
+        foreach (preg_split('/\R/u', $contents) as $line) {
+            $line = preg_replace('/^\h+|\h+$/u', '', $line);
+            if ($line === '') {
+                continue;
+            }
+            // Preserve model numbers, dimensions (4x4) and signs (-10 dB).
+            $description = preg_replace('/^(?:[-–—]\h+|•\h*)(?=\S)/u', '', $line);
+            $quantity = null;
+            if (preg_match('/^([1-9][0-9]{0,3})\h*[xX×]\h+(.+)$/u', $description, $match)) {
+                $quantity = (int) $match[1];
+                $description = $match[2];
+            }
+            $items[] = ['quantity' => $quantity, 'description' => str_replace("\t", ' ', $description)];
+        }
+        return $items;
+    }
+
+    /** @return list<array{quantity: ?int, description: string}> */
+    private static function validateItems(mixed $items): array
+    {
+        if (!is_array($items) || !array_is_list($items) || count($items) > 100) {
+            throw new DomainException('Bitte verwende eine Liste mit höchstens 100 Positionen pro Case.');
+        }
+        $result = [];
+        foreach ($items as $index => $item) {
+            $number = $index + 1;
+            if (!is_array($item) || !array_key_exists('quantity', $item)) {
+                throw new DomainException("Bitte prüfe die Angaben für Position $number.");
+            }
+            $quantity = $item['quantity'];
+            if ($quantity !== null && (!is_int($quantity) || $quantity < 1 || $quantity > 9999)) {
+                throw new DomainException("Die Menge in Position $number muss eine ganze Zahl von 1 bis 9999 sein oder leer bleiben.");
+            }
+            $description = $item['description'] ?? null;
+            if (!is_string($description) || !mb_check_encoding($description, 'UTF-8')
+                || preg_match('/[\p{Cc}\p{Zl}\p{Zp}]/u', $description) || !preg_match('/\S/u', $description)) {
+                throw new DomainException("Bitte gib für Position $number eine einzeilige Bezeichnung ein.");
+            }
+            if (mb_strlen($description, 'UTF-8') > 3000) {
+                throw new DomainException("Die Bezeichnung in Position $number darf höchstens 3000 Zeichen enthalten.");
+            }
+            $result[] = ['quantity' => $quantity, 'description' => preg_replace('/^\h+|\h+$/u', '', $description)];
+        }
+        return $result;
     }
 
     public function listing(bool $archived = false): array
@@ -85,7 +157,18 @@ final class Cases
 
     private static function fields(array $data): array
     {
-        $fields = [];
+        $fields = ['items' => null];
+        if (array_key_exists('items', $data)) {
+            $items = self::validateItems($data['items']);
+            $fields['items'] = json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            // Keep the text column in sync, but never infer quantities from structured descriptions.
+            $lines = [];
+            foreach ($items as $item) {
+                $prefix = $item['quantity'] === null ? '' : $item['quantity'] . 'x ';
+                $lines[] = '- ' . $prefix . $item['description'];
+            }
+            $data['contents'] = implode("\n", $lines);
+        }
         $limits = [
             'name' => ['Case-Name', 120], 'owner' => ['Owner', 120],
             'category' => ['Kategorie', 80], 'contents' => ['Inhalt', 3000],
@@ -119,9 +202,12 @@ final class Cases
             return $this->insert($fields);
         }
         $id = self::positiveId($id);
+        if (!array_key_exists('items', $data) && !is_string($data['contents'] ?? null)) {
+            throw new DomainException('Die Positionen fehlen. Bitte lade das Case neu und prüfe deine Änderungen.');
+        }
         $this->change(
             $id, self::positiveId($data['version'] ?? null), 'can_edit',
-            'UPDATE cases SET name = :name, owner = :owner, category = :category, contents = :contents, ' . self::TOUCH,
+            'UPDATE cases SET name = :name, owner = :owner, category = :category, contents = :contents, items = :items, ' . self::TOUCH,
             $fields
         );
         return $id;
@@ -130,8 +216,8 @@ final class Cases
     private function insert(array $fields): int
     {
         $query = $this->db->prepare(<<<'SQL'
-            INSERT INTO cases(creator_id, name, owner, category, contents)
-            SELECT id, :name, :owner, :category, :contents FROM users
+            INSERT INTO cases(creator_id, name, owner, category, contents, items)
+            SELECT id, :name, :owner, :category, :contents, :items FROM users
             WHERE id = :viewer AND active = 1 AND role IN ('admin', 'user', 'freelancer')
             SQL);
         $query->execute(['viewer' => $this->viewer] + $fields);

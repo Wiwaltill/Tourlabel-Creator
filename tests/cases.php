@@ -43,6 +43,10 @@ $case = $alex->get($id);
 check($case['version'] === 1 && !$case['archived'] && $case['id'] === $id, 'initial case');
 check($case['name'] === 'Rack' && $case['category'] === 'Ton' && $case['owner'] === '', 'printed fields');
 check($case['contents'] === "- 2x Mikrofon\n- 4x Kabel", 'line endings');
+check($case['items'] === [
+    ['quantity' => 2, 'description' => 'Mikrofon'],
+    ['quantity' => 4, 'description' => 'Kabel'],
+], 'legacy text as editable items');
 check($case['creator_id'] === 3 && $case['creator_name'] === 'Alex' && $case['can_manage'], 'creator');
 check($admin->get($id)['can_manage'] && $staff->get($id)['can_edit'], 'role permissions');
 check(!$staff->get($id)['can_manage'] && $chris->listing() === [], 'restricted access');
@@ -118,4 +122,63 @@ denied(fn() => $admin->save(['id' => 'bad', 'name' => 'Box']));
 denied(fn() => $admin->save(['id' => 2, 'name' => 'Box']));
 denied(fn() => $admin->import([]));
 denied(fn() => $admin->import(array_fill(0, 501, $case)));
+
+// Upgrade a populated legacy schema without rewriting the contents, access list or version.
+$legacy = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$legacy->exec(<<<'SQL'
+    CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, role TEXT, active INTEGER);
+    INSERT INTO users VALUES (1, 'Anna', 'admin', 1), (2, 'Ben', 'freelancer', 1);
+    CREATE TABLE cases (
+        id INTEGER PRIMARY KEY, creator_id INTEGER, name TEXT, owner TEXT, category TEXT,
+        contents TEXT, archived INTEGER DEFAULT 0, version INTEGER DEFAULT 1, updated_at TEXT
+    );
+    CREATE TABLE case_grants (case_id INTEGER, user_id INTEGER, permission TEXT);
+    INSERT INTO case_grants VALUES(3, 2, 'edit');
+    SQL);
+$text = "- 1x Kabel\r\n• 2 × Mikrofon\n– 50cm Spule\n\n4x4 Matrix\n-10 dB\n- 10000x Länge";
+$legacy->prepare("INSERT INTO cases(id,creator_id,name,contents,version) VALUES(3,1,'Box',?,7)")->execute([$text]);
+Cases::upgrade($legacy);
+Cases::upgrade($legacy);
+$editor = new Cases($legacy, ['id' => 2]);
+$original = $editor->get(3);
+check($original['contents'] === $text && $original['version'] === 7 && $original['can_edit'], 'preserve legacy record');
+check($legacy->query('SELECT items FROM cases')->fetchColumn() === null, 'upgrade leaves legacy items untouched');
+check(array_column($original['items'], 'quantity') === [1, 2, null, null, null, null], 'parse quantities conservatively');
+check(array_column($original['items'], 'description') === [
+    'Kabel', 'Mikrofon', '50cm Spule', '4x4 Matrix', '-10 dB', '10000x Länge',
+], 'preserve models and measurements');
+
+// Equal descriptions can have different quantities. A literal leading "2x" stays part of the name.
+$cable = ['quantity' => 1, 'description' => 'Kabel'];
+$literal = ['quantity' => null, 'description' => '2x Eingang'];
+$items = [$literal, $cable, ['quantity' => 9999, 'description' => 'Kabel']];
+$editor->save(['items' => $items] + $original);
+$changed = $editor->listing()[0];
+check($changed['items'] === $items && $changed['version'] === 8, 'structured array is authoritative');
+check($changed['contents'] === "- 2x Eingang\n- 1x Kabel\n- 9999x Kabel", 'print format');
+denied(fn() => $editor->save($original));
+denied(fn() => $editor->save(['id' => 3, 'version' => 8, 'name' => 'Box']));
+denied(fn() => $editor->save(['id' => 3, 'version' => 8, 'name' => 'Box', 'contents' => null]));
+$editor->save(['items' => array_reverse($items)] + $changed);
+check($editor->get(3)['items'] === array_reverse($items), 'reordered items persist');
+$editor->save(['items' => []] + $editor->get(3));
+check($editor->get(3)['items'] === [] && $editor->get(3)['contents'] === '', 'intentional empty list');
+
+foreach ([null, '[]', [1 => $cable], [null], [['description' => 'A']], [['quantity' => 2]], array_fill(0, 101, $cable)] as $invalid) {
+    denied(fn() => $editor->save(['items' => $invalid] + $editor->get(3)));
+}
+foreach ([-1, 0, 10000, 1.5, '2', true, []] as $quantity) {
+    denied(fn() => $editor->save(['items' => [['quantity' => $quantity] + $cable]] + $editor->get(3)));
+}
+foreach (['', " \u{00a0}", "a\nb", "\x00", "\xff", "\u{2028}", null, [], 1, str_repeat('ä', 3001)] as $bad) {
+    denied(fn() => $editor->save(['items' => [['description' => $bad] + $cable]] + $editor->get(3)));
+}
+denied(fn() => $editor->save(['items' => array_fill(0, 2, ['description' => str_repeat('ä', 1500)] + $cable)] + $editor->get(3)));
+check($editor->get(3)['version'] === 10, 'invalid updates do not change the case');
+$entry = ['name' => 'Kabelbox', 'items' => $items];
+denied(fn() => $editor->import([$entry, ['items' => [[]]] + $entry]));
+check(count($editor->listing()) === 1, 'reject incomplete import atomically');
+$editor->import([$entry, ['name' => 'Leer', 'items' => []]]);
+check(array_column($editor->listing(), 'items') === [[], $items, []], 'structured import order');
+
 echo "Cases OK\n";

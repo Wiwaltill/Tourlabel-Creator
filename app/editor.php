@@ -1,15 +1,16 @@
 <?php
 declare(strict_types=1);
 
-function editorView(array $cases, array $brand, bool $archived, bool $admin): void {
+function editorView(array $cases, array $brand, bool $archived, bool $admin, array $catalog): void {
     $data = ['cases' => $cases, 'owner' => $brand['print_owner'], 'logo' => imageUrl($brand['print_logo']),
-        'archive' => $archived, 'selected' => (int)value($_GET, 'case')];
+        'archive' => $archived, 'selected' => (int)value($_GET, 'case'), 'catalog' => $catalog];
     ?>
     <script type="application/json" id="library"><?= json_encode($data, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
     <noscript><div class="alert alert-warning">Für die Vorschau, Bearbeitung und den PDF-Export benötigst du JavaScript.</div></noscript>
     <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
         <h1 class="h3 mb-0"><?= $archived ? 'Archiv' : 'Cases' ?> <span class="fs-6 fw-normal text-body-secondary" id="total"></span></h1>
         <div class="d-flex gap-2 flex-wrap">
+            <?php if (!$archived && $admin): ?><a href="index.php?page=import" class="btn btn-outline-secondary"><?= icon('file-earmark-arrow-up') ?> PDF importieren</a><?php endif ?>
             <button type="button" class="btn btn-outline-secondary" id="export" disabled><?= icon('file-earmark-pdf') ?> <span>PDF exportieren</span></button>
             <?php if (!$archived): ?><button type="button" class="btn btn-primary" id="new"><?= icon('plus-lg') ?> Neues Case</button><?php endif ?>
         </div>
@@ -36,7 +37,7 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin): vo
                     <h2 class="h5"><?= $archived ? 'Das Archiv ist leer' : 'Noch keine Cases' ?></h2>
                     <?php if (!$archived): ?>
                         <p class="mb-1">Gib deinem ersten Case einen Namen und trage den Inhalt ein.</p>
-                        <?php if ($admin): ?><a href="index.php?page=system#import" class="btn btn-link"><?= icon('file-earmark-arrow-up') ?> Cases importieren</a><?php endif ?>
+                        <?php if ($admin): ?><a href="index.php?page=import" class="btn btn-link"><?= icon('file-earmark-arrow-up') ?> PDF importieren</a><?php endif ?>
                     <?php endif ?>
                 </div>
                 <div id="no-results" class="border-top p-4 text-center" hidden>
@@ -73,7 +74,28 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin): vo
                             <label class="col-sm-7">Case-Name<input class="form-control" required name="name" maxlength="120" placeholder="z. B. Digitalpult" autocomplete="off"></label>
                             <label class="col-sm-5">Kategorie <span class="text-body-secondary small">(optional)</span><input class="form-control" name="category" maxlength="80" list="categories" placeholder="z. B. Ton" autocomplete="off"></label>
                             <datalist id="categories"></datalist>
-                            <label class="col-12">Inhalt<textarea class="form-control" name="contents" maxlength="3000" rows="4" placeholder="1x Digitalpult&#10;2x Kaltgerätekabel"></textarea><span class="form-text">Ein Eintrag pro Zeile. Die Striche werden automatisch ergänzt.</span></label>
+                        </div>
+                        <div class="mt-3" id="positions">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <h3 class="h6 mb-0">Positionen</h3>
+                                <button type="button" id="templates" class="btn btn-sm btn-outline-secondary"><?= icon('bookmark-star') ?> Vorlagen</button>
+                            </div>
+                            <div id="item-head" class="position-grid small text-body-secondary mb-1" aria-hidden="true">
+                                <span></span><span>Menge</span><span>Bezeichnung</span>
+                            </div>
+                            <div id="case-items" class="vstack gap-2"></div>
+                            <div class="text-body-secondary small" id="no-items" hidden>Keine Positionen</div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="add-item"><?= icon('plus-lg') ?> Position hinzufügen</button>
+                            <div class="visually-hidden" role="status" id="item-status"></div>
+                            <template id="item-row">
+                                <div class="position-grid">
+                                    <button type="button" class="btn item-icon" data-move aria-keyshortcuts="ArrowUp ArrowDown" title="Ziehen oder mit den Pfeiltasten verschieben"><?= icon('grip-vertical') ?></button>
+                                    <input type="number" class="form-control" data-quantity min="1" max="9999" step="1" inputmode="numeric" placeholder="–" title="Menge, leer für Positionen ohne Mengenangabe">
+                                    <input class="form-control" data-description required maxlength="3000" placeholder="z. B. Kaltgerätekabel" autocomplete="off">
+                                    <?php if ($admin): ?><button type="button" class="btn item-icon" data-bookmark title="Als Vorlage speichern"><?= icon('bookmark-plus') ?></button><?php endif ?>
+                                    <button type="button" class="btn item-icon" data-remove title="Position entfernen"><?= icon('trash3') ?></button>
+                                </div>
+                            </template>
                         </div>
                         <details class="mt-2" id="owner-options">
                             <summary class="text-body-secondary small">Owner <span id="owner-text"></span></summary>
@@ -100,6 +122,7 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin): vo
             </div>
         </section>
     </div>
+    <?php templateDialog($admin) ?>
     <div class="modal fade" id="export-dialog" tabindex="-1" aria-hidden="true" aria-labelledby="export-title">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <form class="modal-content" id="pdf-form">
@@ -130,6 +153,48 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin): vo
                     <button id="download" type="submit" class="btn btn-primary"><?= icon('download') ?> PDF herunterladen</button>
                 </div>
             </form>
+        </div>
+    </div>
+<?php }
+
+function templateDialog(bool $admin): void { ?>
+    <div class="modal fade" id="template-dialog" tabindex="-1" aria-hidden="true" aria-labelledby="template-title">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="template-title">Positionsvorlagen</h2>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Schließen"></button>
+                </div>
+                <div class="modal-body">
+                    <section id="template-picker">
+                        <div class="d-flex gap-2">
+                            <input id="template-search" class="form-control" type="search" placeholder="Vorlagen suchen" aria-label="Vorlagen suchen">
+                            <?php if ($admin): ?>
+                                <button type="button" class="btn btn-outline-secondary text-nowrap" id="template-new"><?= icon('plus-lg') ?> Neu</button>
+                            <?php endif ?>
+                        </div>
+                        <div class="form-text mb-2">Wähle eine Vorlage, um die Position zum Case hinzuzufügen.</div>
+                        <div class="list-group list-group-flush" id="template-list"></div>
+                    </section>
+                    <?php if ($admin): ?>
+                        <form id="template-form" method="post" class="vstack gap-3" hidden>
+                            <?php csrf('save_template') ?>
+                            <input type="hidden" name="index">
+                            <div class="d-flex gap-2">
+                                <label class="copies">Menge<input class="form-control" type="number" min="1" max="9999" name="quantity" required inputmode="numeric"></label>
+                                <label class="flex-grow-1">Bezeichnung<input class="form-control" name="description" maxlength="200" required></label>
+                            </div>
+                            <div class="small text-body-secondary">Vorlagen gelten für das ganze Team. Bereits angelegte Positionen bleiben unverändert.</div>
+                            <div class="alert alert-danger mb-0" id="template-error" role="alert" hidden></div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <button type="submit" class="btn btn-primary"><?= icon('floppy') ?> Vorlage speichern</button>
+                                <button type="button" class="btn btn-outline-secondary" id="template-back">Abbrechen</button>
+                                <button type="button" class="btn btn-outline-danger ms-auto" id="template-delete" aria-label="Vorlage löschen" title="Vorlage löschen"><?= icon('trash3') ?></button>
+                            </div>
+                        </form>
+                    <?php endif ?>
+                </div>
+            </div>
         </div>
     </div>
 <?php }

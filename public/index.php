@@ -7,12 +7,14 @@ require_once __DIR__ . '/../app/actions.php';
 require_once __DIR__ . '/../app/layout.php';
 require_once __DIR__ . '/../app/admin.php';
 require_once __DIR__ . '/../app/editor.php';
+require_once __DIR__ . '/../app/catalog.php';
+require_once __DIR__ . '/../app/import.php';
 
 startWeb();
 $page = value($_GET, 'page') ?: 'cases';
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $action = $post ? value($_POST, 'action') : '';
-$json = in_array($action, ['save', 'archive', 'restore', 'delete'], true);
+$json = in_array($action, ['save', 'archive', 'restore', 'delete', 'import_pdf', 'save_template', 'delete_template'], true);
 
 if (!file_exists(DB_FILE)) {
     $error = null;
@@ -39,6 +41,7 @@ if ($action === 'logout') {
 
 try {
     $db = dbOpen();
+    Cases::upgrade($db);
     $config = setting($db, 'portal', []);
     $user = currentUser($db, $config);
     if ($page === 'image') {
@@ -76,7 +79,7 @@ try {
     if ($page === 'login') {
         redirect();
     }
-    if (in_array($page, ['team','system'], true) && $user['role'] !== 'admin') {
+    if (in_array($page, ['team','system','import'], true) && $user['role'] !== 'admin') {
         throw new DomainException('Diese Seite ist nur für Administratoren verfügbar.');
     }
     if ($config) {
@@ -86,7 +89,8 @@ try {
     $user['avatar'] = $user['issuer'] !== null
         ? !empty($_SESSION['avatar'])
         : (bool)query($db, 'SELECT 1 FROM images WHERE key=?', ['avatar' . $user['id']])->fetchColumn();
-    $titles = ['cases'=>'Cases', 'archive'=>'Archiv', 'team'=>'Team', 'system'=>'System', 'profile'=>'Profil', 'share'=>'Freigaben'];
+    $titles = ['cases'=>'Cases', 'archive'=>'Archiv', 'team'=>'Team', 'system'=>'System', 'profile'=>'Profil',
+        'share'=>'Freigaben', 'import'=>'PDF importieren'];
     if (!isset($titles[$page])) {
         redirect();
     }
@@ -104,7 +108,8 @@ try {
         'system' => systemView($db, $brand, $config),
         'profile' => profileView($user, $config),
         'share' => sharingView($db, $case, $grants),
-        default => editorView($cases->listing($page === 'archive'), $brand, $page === 'archive', $user['role'] === 'admin'),
+        'import' => importView($db, $brand),
+        default => editorView($cases->listing($page === 'archive'), $brand, $page === 'archive', $user['role'] === 'admin', itemCatalog($db)),
     };
     bottom();
     ob_end_flush();

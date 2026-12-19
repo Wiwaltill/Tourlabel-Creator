@@ -121,3 +121,58 @@ section, .card { scroll-margin-top: 5rem; }
     #filter { max-width: 42%; }
     .open-case { padding: .6rem 0; }
 }
+
+/* Positionen und Vorlagen */
+.position-grid {
+    display: grid;
+    grid-template-columns: 2rem 5.2rem minmax(0, 1fr);
+    grid-auto-columns: 2.2rem;
+    grid-auto-flow: column;
+    gap: .4rem;
+    align-items: center;
+    border-radius: var(--bs-border-radius);
+}
+.position-grid .form-control { min-width: 0; padding-inline: .6rem; }
+.item-icon {
+    --bs-btn-color: var(--bs-secondary-color);
+    --bs-btn-hover-bg: var(--bs-tertiary-bg);
+    --bs-btn-hover-color: var(--bs-body-color);
+    padding: .375rem;
+    min-height: 2.375rem;
+}
+[data-remove]:hover { color: var(--bs-danger-text-emphasis); background-color: var(--bs-danger-bg-subtle); }
+button[data-move]:enabled {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+}
+.is-reordering, .is-reordering button[data-move]:enabled { cursor: grabbing; }
+.is-moving { position: relative; z-index: 2; background: var(--bs-body-bg); box-shadow: var(--bs-box-shadow); }
+.read-only button, .read-only #item-head > :first-child { display: none; }
+.read-only .position-grid { grid-template-columns: 5.2rem minmax(0, 1fr); }
+.template-insert:hover { background-color: var(--bs-tertiary-bg); }
+.template-insert .bi { margin-right: .4rem; }
+.brand-sample { color: var(--header-ink); background: var(--header); }
+.pdf-drop {
+    display: grid;
+    justify-items: center;
+    border: 2px dashed var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    padding: 1.5rem 1rem;
+    text-align: center;
+    cursor: pointer;
+}
+.pdf-drop:is(:hover, :focus-within, .over) { background: rgba(var(--brand-rgb), .08); border-color: var(--brand); }
+#import-warnings { white-space: pre-line; max-height: 12rem; overflow: auto; }
+#import-rows { max-height: 52vh; overflow-y: auto; }
+#import-rows details { min-width: 0; }
+@media (max-width: 575.98px) {
+    .position-grid {
+        grid-template-columns: 1.6rem 3.8rem minmax(0, 1fr);
+        grid-auto-columns: 1.9rem;
+        gap: .2rem;
+    }
+    .position-grid .form-control { padding-inline: .35rem; }
+    .item-icon { padding-inline: .2rem; }
+}

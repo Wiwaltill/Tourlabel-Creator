@@ -72,7 +72,8 @@ $transport = static function (string $url) use ($config, $issuer, $base, $expire
     $reply = match ($params['api']) {
         'v1' => $discovery,
         'v1/connection' => $id + ['version' => 1, 'redirect_uri' => $base . '/portal-login',
-            'branding' => ['company_name' => 'Portal GmbH', 'logo_url' => $logo] + DEFAULT_BRAND],
+            'branding' => ['company_name' => 'Portal GmbH', 'logo_url' => $logo,
+                'primary_color' => '#0c62ab', 'header_color' => '#2e3b40', 'theme' => 'dark']],
         'v1/accounts' => $id + ['accounts' => $granted ? [$subject + ['is_admin' => 1]] : []],
         'v1/exchange' => $subject + ['iss' => $issuer, 'services_ticket' => $expires . '.' . str_repeat('c', 64), 'services_expires' => $expires],
         'v1/services' => $id + ['services' => [['name' => 'Cloud', 'url' => 'https://cloud.example.org/']]],
@@ -86,7 +87,14 @@ $login = static function () use ($client, $db, $config): void {
     portalLogin($db, $config, $client, $params['state'], bin2hex(random_bytes(32)));
 };
 updateConnection($db, $config, $client);
-check(branding($db)['print_owner'] === 'Portal GmbH' && branding($db)['print_logo'] === 'portal', 'Portal branding missing');
+$brand = branding($db);
+check($brand['print_owner'] === 'Portal GmbH' && $brand['print_logo'] === 'portal' && $brand['logo'] === 'portal',
+    'Portal owner or logo missing');
+check($brand['primary_color'] === '#0c62ab' && $brand['header_color'] === '#2e3b40' && $brand['theme'] === 'dark',
+    'Portal colors or theme missing');
+setImage($db, 'print', $png);
+check(branding($db)['print_logo'] === 'print' && branding($db)['logo'] === 'portal', 'Print override changed the portal logo');
+setImage($db, 'print', null);
 check(setting($db, 'granted') === ['42'], 'Grant not imported');
 $login();
 $user = currentUser($db, $config, $client);
@@ -117,6 +125,8 @@ $login();
 $off = ['enabled' => false, 'use_brand' => false, 'revision' => 'two'] + $config;
 updateConnection($db, $off, $client);
 check(currentUser($db, $off, $client) === null && branding($db)['print_owner'] === 'Lokale Firma', 'Local fallback failure');
+check(branding($db)['primary_color'] === DEFAULT_BRAND['primary_color'] && branding($db)['theme'] === DEFAULT_BRAND['theme'],
+    'Portal design overwrote local settings');
 denied($login);
 localLogin($db, $email, 'neues Testpasswort');
 check(currentUser($db, $off)['id'] === $admin['id'], 'No local admin fallback');

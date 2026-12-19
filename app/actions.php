@@ -9,13 +9,27 @@ function respond(array $data, int $status = 200): never
     exit;
 }
 
+function submittedList(string $key): array
+{
+    $raw = trim(rawPost($key));
+    $list = str_starts_with($raw, '[') ? json_decode($raw, true, 12) : null;
+    if (!is_array($list) || !array_is_list($list)) {
+        throw new DomainException('Die übermittelten Daten sind unvollständig. Bitte prüfe die Eingabe.');
+    }
+    return $list;
+}
+
 function handlePost(PDO $db, Cases $cases, array $user, array $config, string $action): never
 {
     $id = (int)rawPost('id');
     $version = (int)rawPost('version');
     switch ($action) {
         case 'save':
-            respond(['case' => $cases->get($cases->save($_POST))]);
+            $data = $_POST;
+            if (array_key_exists('items', $data)) {
+                $data['items'] = submittedList('items');
+            }
+            respond(['case' => $cases->get($cases->save($data))]);
         case 'archive':
             $cases->archive($id, $version, true);
             respond(['message' => 'Case archiviert.']);
@@ -53,9 +67,13 @@ function handlePost(PDO $db, Cases $cases, array $user, array $config, string $a
         case 'design':
             saveBrand($db);
             redirect('index.php?page=system', 'Design gespeichert.');
-        case 'import':
-            $count = importCases($db, $cases, uploaded('file', 10485760) ?? '', isset($_POST['use_design']));
-            redirect('index.php', $count === 1 ? 'Ein Case importiert.' : "$count Cases importiert.");
+        case 'save_template':
+        case 'delete_template':
+            respond(['catalog' => changeTemplate($db, $_POST, $action === 'delete_template')]);
+        case 'import_pdf':
+            $count = importPdfCases($cases, submittedList('cases'));
+            $_SESSION['flash'] = [$count === 1 ? 'Ein Case aus PDF importiert.' : "$count Cases aus PDF importiert.", 'success'];
+            respond(['count' => $count]);
         case 'portal':
             configurePortal($db, $config);
             redirect('index.php?page=system', 'Portalverbindung geprüft und gespeichert. Rollen vergibst du unter „Team“.');

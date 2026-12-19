@@ -74,10 +74,16 @@ function systemView(PDO $db, array $brand, array $config): void {
             <form method="post" enctype="multipart/form-data" class="vstack gap-3"><?php csrf('design') ?>
                 <?php if ($central): ?>
                     <p class="mb-0">Firmenname, Logo, Farben und Darstellung kommen aus dem <a href="#portal">Produktionsportal</a>. Die lokalen Einstellungen bleiben gespeichert.</p>
+                    <div class="brand-sample d-flex align-items-center gap-2 rounded px-3 py-2">
+                        <?php if ($brand['logo']): ?><img class="brand-logo" src="<?= esc(imageUrl($brand['logo'])) ?>" alt="Portal-Logo"><?php endif ?>
+                        <strong class="text-break"><?= esc($brand['company_name']) ?> · <?= APP_NAME ?></strong>
+                    </div>
+                <?php else: ?>
+                    <p class="mb-0">Du kannst Firmenname, Logo, Farben und Darstellung auch <a href="#portal">aus dem SSO-Portal übernehmen</a>.</p>
                 <?php endif ?>
                 <fieldset <?= $central ? 'disabled' : '' ?> class="vstack gap-3">
                     <label>Firmenname<input class="form-control" required name="company_name" value="<?= esc($brand['company_name']) ?>" maxlength="120"></label>
-                    <?php imageField('local', 'Firmenlogo', !$central && $brand['logo'] === 'local') ?>
+                    <?php if (!$central) imageField('local', 'Firmenlogo', $brand['logo'] === 'local') ?>
                     <div class="d-flex flex-wrap gap-4">
                         <label>Hauptfarbe<input type="color" class="form-control form-control-color" name="primary_color" value="<?= esc($brand['primary_color']) ?>"></label>
                         <label>Headerfarbe<input type="color" class="form-control form-control-color" name="header_color" value="<?= esc($brand['header_color']) ?>"></label>
@@ -109,7 +115,7 @@ function systemView(PDO $db, array $brand, array $config): void {
                 <label>Dienst-ID<input name="client_id" class="form-control" required value="<?= esc($config['client_id'] ?? '') ?>" autocomplete="off" spellcheck="false"></label>
                 <label>Kopplungsschlüssel<input type="password" name="key" class="form-control" autocomplete="new-password" <?= $config ? 'placeholder="Leer lassen, um den bisherigen Schlüssel zu behalten"' : 'required' ?>></label>
                 <label class="form-check m-0"><input class="form-check-input" type="checkbox" name="enabled" <?= !$config || $config['enabled'] ? 'checked' : '' ?>> Anmeldung über das Produktionsportal aktivieren</label>
-                <label class="form-check m-0"><input class="form-check-input" type="checkbox" name="use_brand" <?= !$config || $central ? 'checked' : '' ?>> Corporate Design vom Portal übernehmen</label>
+                <label class="form-check m-0"><input class="form-check-input" type="checkbox" name="use_brand" <?= !$config || $central ? 'checked' : '' ?>> Firmenname, Logo, Farben und Darstellung vom Portal übernehmen</label>
                 <p class="form-text m-0">Die Rollen verwaltest du unter „Team“. Die <a href="index.php?page=login&amp;local=1">lokale Anmeldung</a> bleibt als Notfallzugang erreichbar.</p>
                 <button class="btn btn-primary align-self-start"><?= icon('link-45deg') ?> Verbindung prüfen und speichern</button>
             </form>
@@ -120,13 +126,9 @@ function systemView(PDO $db, array $brand, array $config): void {
             <?php endif ?>
         </section>
         <section class="card card-body" id="import">
-            <h2 class="h5"><?= icon('file-earmark-arrow-up') ?> Cases importieren</h2>
-            <p>Eine Tourlabel-JSON-Datei ergänzt die vorhandenen Cases. Jeder Import legt neue Einträge an, auch bei gleichem Namen.</p>
-            <form method="post" enctype="multipart/form-data" class="vstack gap-3"><?php csrf('import') ?>
-                <label>Importdatei<input type="file" class="form-control" accept=".json,application/json" name="file" required></label>
-                <label class="form-check"><input class="form-check-input" type="checkbox" name="use_design"> Owner und Drucklogo aus der Datei für alle Labels übernehmen</label>
-                <button class="btn btn-primary align-self-start"><?= icon('file-earmark-arrow-up') ?> Cases importieren</button>
-            </form>
+            <h2 class="h5">Cases importieren</h2>
+            <p>Übernimm Cases und Positionen aus deinen bisherigen Tourlabel-PDFs. Du entscheidest vor dem Speichern, welche Cases hinzukommen.</p>
+            <a href="index.php?page=import" class="btn btn-primary align-self-start"><?= icon('file-earmark-arrow-up') ?> PDF importieren</a>
         </section>
     </div>
 <?php }

@@ -263,29 +263,3 @@ function saveBrand(PDO $db): void
     }
     $db->commit();
 }
-
-function importCases(PDO $db, Cases $cases, string $bytes, bool $useDesign): int
-{
-    try {
-        $data = json_decode($bytes, true, 16, JSON_THROW_ON_ERROR);
-    } catch (JsonException) {
-        $data = [];
-    }
-    if (($data['tourlabels'] ?? null) !== 1 || !is_array($data['cases'] ?? null) || !array_is_list($data['cases'])) {
-        throw new DomainException('Bitte wähle eine gültige Tourlabel-Importdatei im JSON-Format.');
-    }
-    $db->beginTransaction();
-    try {
-        if ($useDesign) {
-            storeSetting($db, 'print_owner', shortText(value($data, 'company_name'), 'Owner'));
-            $logo = base64_decode(value($data, 'print_logo'), true);
-            setImage($db, 'print', $logo === false ? '' : ($logo ?: null));
-        }
-        $count = $cases->import($data['cases']);
-        $db->commit();
-        return $count;
-    } catch (Throwable $e) {
-        $db->rollBack();
-        throw $e;
-    }
-}
