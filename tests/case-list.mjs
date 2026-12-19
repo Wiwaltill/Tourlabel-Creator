@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bulkPlan, caseList } from '../public/assets/case-list.mjs';
+import { bulkPlan, caseList, ownerKey, ownerOptions } from '../public/assets/case-list.mjs';
 
 const cases = Object.freeze([
     { id: 1, name: 'Rack 10', category: 'Ton', contents: 'XLR', printed: false, can_edit: true, can_manage: true, version: 9 },
@@ -29,6 +29,47 @@ test('status combines with category, search, owner and order', () => {
     assert.deepEqual(ids(caseList(cases, 'oldest', { status: 'printed', search: 'tON' })), [4]);
     assert.deepEqual(ids(caseList(cases, 'oldest', { status: 'printed', search: 'DMX' })), []);
     assert.deepEqual(ids(caseList(cases, 'oldest', { ...filters, owner: 'Firma', search: 'FIRMA' })), [1, 10]);
+});
+
+test('owner options include only represented names, preserving spelling and natural order', () => {
+    const owner = 'KB Events';
+    const rows = [
+        { owner: ' Tour 10 ' }, { owner: 'Tour 2', owner_profile_id: 7 }, { owner: 'TOUR  2' },
+        { owner: '' }, { owner: 'kb events' }, { owner: 'Bühne & "Ton" <Live>' },
+    ];
+    const options = ownerOptions(rows, owner);
+    assert.deepEqual(options.map(option => option.label), ['Bühne & "Ton" <Live>', 'KB Events', 'Tour 2', 'Tour 10']);
+    assert.deepEqual(options.map(option => option.value), [5, 3, 1, 0].map(i => ownerKey(rows[i], owner)));
+    assert.ok(options.every(option => typeof option.value === 'string' && option.value.length > 0));
+    assert.deepEqual(ownerOptions([], owner), []);
+    assert.deepEqual(ownerOptions([rows[5]], owner), [options[0]]);
+});
+
+test('owner filter groups equivalent profile and manual names but excludes partial matches', () => {
+    const owner = 'Tour';
+    const rows = [
+        { ...cases[0], owner: 'Tour Süd', owner_profile_id: 3 },
+        { ...cases[1], owner: '  TOUR  Su\u0308d ' },
+        { ...cases[2], owner: '' },
+        { ...cases[3], owner: 'Tour Süd 2' },
+    ];
+    const byOwner = ownerFilter => ids(caseList(rows, 'newest', { owner, ownerFilter }));
+    assert.deepEqual(byOwner(ownerKey(rows[0], owner)), [4, 1]);
+    assert.deepEqual(byOwner(ownerKey({ owner: 'Tour' }, owner)), [7]);
+    assert.deepEqual(byOwner(ownerKey({ owner: 'Andere Tour' }, owner)), []);
+    assert.deepEqual(byOwner(''), [10, 7, 4, 1]);
+});
+
+test('owner export subset respects search, category and print status together', () => {
+    const customer = { owner: 'A & B', owner_profile_id: 5 };
+    const rows = [
+        ...cases.map(item => ({ ...item, ...customer })),
+        { ...cases[0], id: 12, owner: 'Gast', name: 'A & B' },
+        { ...cases[0], id: 14, category: 'Licht', ...customer },
+    ];
+    const filters = { owner: 'Firma', ownerFilter: ownerKey(customer, 'Firma'), category: 'ton', status: 'unprinted', search: 'xlr' };
+    assert.deepEqual(ids(caseList(rows, 'newest', filters)), [1]);
+    assert.deepEqual(ids(caseList(rows, 'newest', { ...filters, search: '' })), [10, 1]);
 });
 
 test('confirmation targets changes only and checks editing and management separately', () => {

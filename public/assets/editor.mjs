@@ -3,12 +3,13 @@ import { setupItems, setItems, readItems } from './items.mjs';
 import { itemText, postForm } from './forms.mjs';
 import { categorySuggestions, suggestionKey } from './template-search.mjs';
 import { enableSuggestions } from './template-suggestions.mjs';
-import { caseList, bulkPlan } from './case-list.mjs';
+import { caseList, bulkPlan, ownerKey, ownerOptions } from './case-list.mjs?v=owner-filter';
 
 const byId = id => document.getElementById(id);
 const { cases, owner, logo, archive, selected, catalog, profiles } = JSON.parse(byId('library').textContent);
 const profileById = new Map(profiles.map(profile => [profile.id, profile]));
 const ownerChoice = byId('owner-choice');
+const ownerFilter = byId('owner-filter');
 const form = byId('case-form');
 const fields = form.elements;
 const checked = new Set();
@@ -38,7 +39,20 @@ function feedback(id, message = '') {
     byId(id).hidden = !message;
 }
 
-function categoryOptions() {
+function refreshOwners() {
+    const previous = ownerFilter.selectedOptions[0];
+    const options = ownerOptions(cases, owner);
+    ownerFilter.replaceChildren(new Option('Alle Owner', ''), ...options.map(({ label, value }) =>
+        new Option(label, value)));
+    if (previous?.value && cases.length) {
+        // Moving the last case out of a customer must not expand the export to everyone.
+        if (!options.some(option => option.value === previous.value)) ownerFilter.add(previous);
+        ownerFilter.value = previous.value;
+    }
+}
+
+function filterOptions() {
+    refreshOwners();
     categories = categorySuggestions(cases, archive);
     const filter = byId('filter');
     const before = filter.value;
@@ -58,7 +72,8 @@ function updateSelection() {
     byId('counter').textContent = checked.size ? checked.size + ' ausgewählt' : visible.length + ' von ' + cases.length;
     byId('clear').hidden = !checked.size;
     byId('export').disabled = !checked.size && !visible.length;
-    byId('export').querySelector('span').textContent = checked.size ? 'Auswahl als PDF (' + checked.size + ')' : 'PDF exportieren';
+    byId('export').querySelector('span').textContent = checked.size ? 'Auswahl als PDF (' + checked.size + ')'
+        : ownerFilter.value ? 'PDF exportieren (' + visible.length + ')' : 'PDF exportieren';
 
     byId('bulk-actions').hidden = !checked.size;
     if (!checked.size) return;
@@ -84,7 +99,8 @@ function hiddenWarning(count) {
 
 function renderList() {
     visible = caseList(cases, sort.value, {
-        search: byId('search').value, category: byId('filter').value, status: printFilter.value, owner,
+        search: byId('search').value, category: byId('filter').value, status: printFilter.value,
+        owner, ownerFilter: ownerFilter.value,
     });
     byId('total').textContent = '(' + cases.length + ')';
     byId('empty').hidden = !!cases.length;
@@ -123,7 +139,7 @@ function renderList() {
     updateSelection();
 }
 
-function ownerOptions() {
+function profileOptions() {
     const group = byId('owner-profiles');
     group.hidden = !profileById.size;
     group.replaceChildren(...[...profileById.values()]
@@ -215,7 +231,8 @@ function openItem(item, source) {
 }
 
 function resetFilters() {
-    byId('search').value = byId('filter').value = printFilter.value = '';
+    byId('search').value = byId('filter').value = printFilter.value = ownerFilter.value = '';
+    refreshOwners();
     renderList();
 }
 
@@ -232,6 +249,13 @@ byId('duplicate')?.addEventListener('click', () => {
 });
 byId('cancel').addEventListener('click', () => show(current.id ? current : previous || blank));
 byId('search').addEventListener('input', renderList);
+ownerFilter.addEventListener('change', () => {
+    checked.clear();
+    refreshOwners();
+    renderList();
+    byId('rows').scrollTop = 0;
+    if (ownerFilter.value && visible.length && !dirty && !busy && !visible.includes(current)) show(visible[0]);
+});
 byId('filter').addEventListener('change', renderList);
 printFilter.addEventListener('change', renderList);
 sort.addEventListener('change', () => {
@@ -284,7 +308,7 @@ if (ownerDialog) {
         try {
             const { profile } = await postForm(data);
             profileById.set(profile.id, profile);
-            ownerOptions();
+            profileOptions();
             ownerChoice.value = profile.id;
         } catch (error) {
             feedback('owner-error', error.message);
@@ -316,9 +340,12 @@ function removeFromList(ids) {
         if (ids.has(cases[i].id)) cases.splice(i, 1);
     }
     if (previous && ids.has(previous.id)) previous = null;
-    categoryOptions();
+    filterOptions();
     if (ids.has(current.id)) {
-        if (!next) resetFilters();
+        if (!next) {
+            if (ownerFilter.value) renderList();
+            else resetFilters();
+        }
         show(next || visible[0] || blank);
     } else {
         updatePreview();
@@ -349,9 +376,10 @@ async function save(action) {
         if (result.case) {
             if (index >= 0) cases[index] = result.case;
             else cases.push(result.case);
-            categoryOptions();
+            if (ownerFilter.value && ownerKey(result.case, owner) !== ownerFilter.value) checked.delete(result.case.id);
+            filterOptions();
             show(result.case);
-            if (!visible.some(item => item.id === result.case.id)) resetFilters();
+            if (!ownerFilter.value && !visible.includes(result.case)) resetFilters();
             const rows = byId('rows');
             const chosen = rows.querySelector('.chosen');
             if (chosen) rows.scrollTop = chosen.offsetTop - rows.clientHeight / 2;
@@ -585,6 +613,6 @@ try {
     const savedOrder = localStorage.getItem(sortKey);
     if ([...sort.options].some(option => option.value === savedOrder)) sort.value = savedOrder;
 } catch { /* Storage is optional. */ }
-ownerOptions();
-categoryOptions();
+profileOptions();
+filterOptions();
 show(cases.find(item => item.id === selected) || caseList(cases, sort.value)[0] || blank);

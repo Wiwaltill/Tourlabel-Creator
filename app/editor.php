@@ -23,7 +23,12 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                     <div class="input-group">
                         <span class="input-group-text"><?= icon('search') ?></span>
                         <input type="search" class="form-control" id="search" aria-label="Cases durchsuchen" placeholder="Case oder Inhalt suchen">
-                        <select id="filter" class="form-select" aria-label="Kategorie filtern" hidden></select>
+                    </div>
+                    <div class="list-filters d-flex flex-wrap gap-2 mt-2">
+                        <select id="owner-filter" class="form-select form-select-sm" aria-label="Owner filtern" title="Owner filtern">
+                            <option value="">Alle Owner</option>
+                        </select>
+                        <select id="filter" class="form-select form-select-sm" aria-label="Kategorie filtern" title="Kategorie filtern" hidden></select>
                     </div>
                     <div class="list-filters d-flex flex-wrap gap-2 mt-2">
                         <select id="sort" class="form-select form-select-sm" aria-label="Cases sortieren" title="Cases sortieren">
