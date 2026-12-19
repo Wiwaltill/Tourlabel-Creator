@@ -27,8 +27,8 @@ function editorView(array $cases, array $brand, bool $archived, bool $admin, arr
                     </div>
                     <div class="list-filters d-flex flex-wrap gap-2 mt-2">
                         <select id="sort" class="form-select form-select-sm" aria-label="Cases sortieren" title="Cases sortieren">
+                            <option value="newest" selected>Zuletzt hinzugefügt</option>
                             <option value="oldest">Zuerst hinzugefügt</option>
-                            <option value="newest">Zuletzt hinzugefügt</option>
                             <option value="name">Name A–Z</option>
                             <option value="name-desc">Name Z–A</option>
                         </select>
