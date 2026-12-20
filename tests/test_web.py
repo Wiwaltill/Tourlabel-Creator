@@ -361,6 +361,11 @@ def exercise(base):
                   email='admin@example.org', password=PASSWORD, repeat=PASSWORD)
     assert 'einrichten' not in crew.request('install.php')
     admin.request(action='login', email='admin@example.org', password=PASSWORD)
+    updater = admin.request('index.php?page=updates')
+    assert 'data-suite-updater' in updater and 'Auf Updates prüfen' in updater
+    assert 'index.php?page=updates' in admin.request()
+    denied = admin.request('index.php?page=updates', suite_action='install', confirmed='0')
+    assert 'Bitte die Updateinstallation bestätigen.' in denied
     admin.request(status=403, action='save', csrf='wrong', name='invalid')
     assert not admin.cases()
     form = {'action': 'save', 'name': 'Licht </script>', 'contents': '2x Bühnenfluter\n1x Kabel'}
@@ -372,6 +377,8 @@ def exercise(base):
                   email='crew@example.org', role='freelancer', password=PASSWORD)
     crew.request(action='login', email='crew@example.org', password=PASSWORD)
     crew.request('index.php?page=system', status=403)
+    crew.request('index.php?page=updates', status=403)
+    crew.request('index.php?page=updates', status=403, suite_action='install', confirmed='1')
     assert crew.cases() == []
     admin.request(action='share', id=case['id'], version=case['version'], **{'grants[2]': 'view'})
     shared = crew.cases()[0]
@@ -404,6 +411,7 @@ if __name__ == '__main__':
         root = Path(folder)
         for directory in ['app', 'public']:
             shutil.copytree(ROOT / directory, root / directory)
+        shutil.copyfile(ROOT / 'portal-version.json', root / 'portal-version.json')
         (root / 'storage').mkdir()
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))

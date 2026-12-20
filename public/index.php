@@ -77,20 +77,20 @@ try {
         exit;
     }
     $cases = new Cases($db, $user);
-    if ($post) {
+    if ($post && $page !== 'updates') {
         handlePost($db, $cases, $user, $config, $action);
     }
     if ($page === 'login') {
         redirect();
     }
-    if (in_array($page, ['team','system','import'], true) && $user['role'] !== 'admin') {
+    if (in_array($page, ['team','system','import','updates'], true) && $user['role'] !== 'admin') {
         throw new DomainException('Diese Seite ist nur für Administratoren verfügbar.');
     }
     $user['avatar'] = $user['issuer'] !== null
         ? !empty($_SESSION['avatar'])
         : (bool)query($db, 'SELECT 1 FROM images WHERE key=?', ['avatar' . $user['id']])->fetchColumn();
     $titles = ['cases'=>'Cases', 'archive'=>'Archiv', 'team'=>'Team', 'system'=>'System', 'profile'=>'Profil',
-        'share'=>'Freigaben', 'import'=>'PDF importieren'];
+        'share'=>'Freigaben', 'import'=>'PDF importieren', 'updates'=>'Updates'];
     if (!isset($titles[$page])) {
         redirect();
     }
@@ -106,6 +106,7 @@ try {
         refreshPortal($db, $config, $directory && ($_SERVER['HTTP_X_DIRECTORY_REFRESH'] ?? '') !== 'poll');
     }
     $brand = branding($db);
+    if ($page === 'updates') { require __DIR__.'/../app/updater.php'; exit; }
     ob_start();
     top($titles[$page], $page, $brand, $user, $config);
     match ($page) {
@@ -127,7 +128,7 @@ try {
     if ($json) {
         respond(['error' => $message], 422);
     }
-    if ($post || $page === 'portal-login' || $page === 'share') {
+    if (($post && $page !== 'updates') || $page === 'portal-login' || $page === 'share') {
         $target = match (true) {
             $action === 'login', $page === 'portal-login' => 'index.php?page=login&local=1',
             $page === 'team', $page === 'system', $page === 'profile' => 'index.php?page=' . $page,

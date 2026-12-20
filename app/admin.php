@@ -125,6 +125,7 @@ function ownerProfilesSection(PDO $db): void { ?>
 
 function systemView(PDO $db, array $brand, array $config): void {
     $central = !empty($config['use_brand']); ?>
+    <div class="d-flex justify-content-end mb-3"><a class="btn btn-outline-primary" href="index.php?page=updates"><?= icon('arrow-repeat') ?> Updates öffnen</a></div>
     <h1 class="h3 mb-4">System</h1>
     <div class="vstack gap-4">
         <section id="design" class="card card-body">

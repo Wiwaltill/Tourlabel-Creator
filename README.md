@@ -114,6 +114,7 @@ Die SQLite-Datei enthält Cases, Bilder, Rollen, Passwort-Hashes und gegebenenfa
 php tests/cases.php
 php tests/auth.php
 php tests/portal.php
+php tests/updater.php
 php tests/portal_integration.php
 python3 tests/test_web.py
 node --test tests/*.mjs
@@ -124,3 +125,13 @@ Der optionale Integrationstest nutzt den Quellcode aus `../sso` oder dem in `SSO
 ## Lizenzen
 
 Die Anwendung steht unter der [MIT-Lizenz](LICENSE). Mitgeliefert werden [Bootstrap 5.3.9](public/assets/vendor/bootstrap/LICENSE), [Popper](public/assets/vendor/bootstrap/POPPER-LICENSE.md), [Bootstrap Icons 1.11.3](public/assets/vendor/bootstrap-icons/LICENSE), [jsPDF 4.2.1](public/assets/vendor/jspdf/jspdf-LICENSE.txt), [PDF.js 5.6.205 (Apache-2.0)](public/assets/vendor/pdfjs/LICENSE) und [Liberation Sans Bold](public/assets/vendor/jspdf/LICENSE_LIBERATION).
+
+## Updates
+
+Unter **System → Updates öffnen** oder **Updates** im Footer verwalten Admins denselben Updater wie im Produktionsportal, Stromplaner, Production Cloud und vCard CMS. Einmalig alle neuen Dateien hochladen. Danach stabile GitHub-Releases aus `Wiwaltill/Tourlabel-Creator` prüfen und nach Bestätigung im Portaldesign installieren. Ein Push auf `main` allein stellt kein Update bereit.
+
+Die Prüfung funktioniert asynchron. Installiert wird ausschließlich der erneut geprüfte Tag-Commit; ZIP-Pfade, Größen, erforderliche Dateien, PHP-Version und Versionsmanifest werden geprüft. Vor dem Austausch wird der ersetzte Code privat unter `storage/.portal-updater/` gesichert. Konfiguration, SQLite-Datenbank, Bilder, Uploads und vorhandene Backups werden nicht aus dem Release übernommen. Datenbank und Nutzdaten zusätzlich extern sichern. Code-Rücksetzungen machen Datenbankmigrationen nicht rückgängig.
+
+Bei Schreibfehlern wird der alte Code automatisch zurückgespielt. Ein unterbrochener Vorgang sperrt normale Seiten; Anmeldung und Updater bleiben zur administrativen Wiederherstellung erreichbar. Der letzte beziehungsweise unterbrochene Code-Schritt kann zurückgesetzt werden, Code-Backups lassen sich herunterladen. Die frühere separate Footer-Datei wird beim ersten Update mitgesichert und entfernt.
+
+Voraussetzungen: PHP 8.2+, ZipArchive, HTTPS-Zugriff auf GitHub und Schreibrechte für Programmdateien sowie den privaten Update-Ordner. `public/` bleibt der Webroot. Für Releases `portal-version.json` erhöhen und am geprüften Commit ein stabiles Release mit entsprechendem Tag veröffentlichen. Das Manifest beginnt als Updater-Basis bei `1.0.0`; ein älteres Release ohne gemeinsamen Updater ist nicht installierbar. Der gemeinsame Kern liegt in `app/portal-updater/`, die Browserdatei unter `public/assets/updater-ui.js`.

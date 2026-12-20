@@ -11,6 +11,8 @@ const DEFAULT_BRAND = [
     'company_name' => '', 'primary_color' => '#0d6efd', 'header_color' => '#0d6efd', 'theme' => 'system',
 ];
 const DB_FILE = __DIR__ . '/../storage/tourlabels.sqlite';
+require_once __DIR__.'/portal-updater/maintenance.php';
+PortalSuiteUpdater\maintenance(dirname(DB_FILE).'/.portal-updater', in_array($_GET['page']??'', ['updates','login','portal-login'], true) || ($_POST['action']??'')==='login' || isset($_GET['local']), 'index.php?page=updates');
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 function esc(string|int $text): string

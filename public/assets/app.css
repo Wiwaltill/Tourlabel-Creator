@@ -65,6 +65,19 @@ label > .form-control, label > .form-select, #category-field { margin-top: .3rem
     --bs-btn-disabled-border-color: var(--brand);
     --bs-btn-focus-shadow-rgb: var(--brand-rgb);
 }
+.btn-outline-primary {
+    --bs-btn-color: var(--brand);
+    --bs-btn-border-color: var(--brand);
+    --bs-btn-hover-bg: var(--brand);
+    --bs-btn-hover-border-color: var(--brand);
+    --bs-btn-hover-color: var(--brand-ink);
+    --bs-btn-active-bg: var(--brand);
+    --bs-btn-active-border-color: var(--brand);
+    --bs-btn-active-color: var(--brand-ink);
+    --bs-btn-disabled-color: var(--brand);
+    --bs-btn-disabled-border-color: var(--brand);
+    --bs-btn-focus-shadow-rgb: var(--brand-rgb);
+}
 .btn > i:not(:only-child) { margin-inline-end: .15rem; }
 [data-bs-theme="dark"] .btn-outline-secondary {
     --bs-btn-color: var(--bs-secondary-color);

@@ -149,9 +149,9 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
     <?php endif ?>
 <?php }
 
-function bottom(): void { ?>
+function bottom(): void { global $user; ?>
 </main>
-<?php require_once __DIR__.'/suite-ui/footer.php'; \PortalSuiteUi\footer(APP_NAME,'Wiwaltill/Tourlabel-Creator',null); ?>
+<?php require_once __DIR__.'/portal-updater/footer.php'; \PortalSuiteUi\footer(APP_NAME,'Wiwaltill/Tourlabel-Creator',($user['role']??'')==='admin'?'index.php?page=updates':null); ?>
 </body>
 </html>
 <?php }
