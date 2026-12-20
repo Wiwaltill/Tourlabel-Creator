@@ -21,9 +21,10 @@ function archive(string $root,string $version,array $extra=[]):string {
 }
 try {
     ob_start();PortalSuiteUi\footer('Test & Tool','Wiwaltill/sso','index.php?page=updates');$footer=ob_get_clean();
-    updater_assert(substr_count($footer,'<svg')===2&&str_contains($footer,'>Updates</a>')&&str_contains($footer,'Test &amp; Tool')&&!str_contains($footer,'Aktuell'),'Shared admin footer is inconsistent');
+    updater_assert(substr_count($footer,'<svg')===2&&str_contains($footer,'aria-label="Updates"')&&str_contains($footer,'Test &amp; Tool')&&!str_contains($footer,'Aktuell'),'Shared admin footer is inconsistent');
+    updater_assert(str_contains($footer,'d-flex flex-nowrap justify-content-between')&&!str_contains($footer,'flex-wrap')&&str_contains($footer,'d-none d-sm-inline')&&str_contains($footer,'aria-label="GitHub (öffnet in einem neuen Tab)"'),'Footer must stay compact on mobile with accessible icon links');
     ob_start();PortalSuiteUi\footer('Test','Wiwaltill/sso',null);$footer=ob_get_clean();
-    updater_assert(!str_contains($footer,'>Updates</a>'),'Non-admin footer exposes updater');
+    updater_assert(!str_contains($footer,'aria-label="Updates"'),'Non-admin footer exposes updater');
     foreach(['../private.php','public/../config.local.php','public/uploads/photo.jpg','.git/config','config.local.php','public/.env','src/foo.sqlite'] as $path)updater_assert(!update_allowed_path($path),'Protected path accepted: '.$path);
     updater_assert(update_allowed_path('src/new.php'),'Code path rejected');
     $release=update_release(static fn($path)=>$path==='releases/latest'?['tag_name'=>'v2.0.0','draft'=>false,'body'=>'Release']:['object'=>['type'=>'commit','sha'=>str_repeat('a',40)]]);

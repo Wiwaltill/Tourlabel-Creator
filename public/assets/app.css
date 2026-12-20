@@ -25,8 +25,8 @@
 }
 .navbar .nav-link { min-height: 2.5rem; }
 .navbar .nav-link:is(:hover, .active) { text-decoration: underline; text-underline-offset: .25em; }
-.navbar-toggler { border-color: currentColor; }
-.navbar-brand { font-weight: 750; max-width: calc(100% - 5rem); min-width: 0; }
+
+.navbar-brand { font-weight: 750; max-width: calc(100% - 4rem); min-width: 0; }
 .brand-logo { max-width: 120px; height: 36px; object-fit: contain; }
 .avatar {
     display: inline-flex;
@@ -210,3 +210,15 @@ button[data-move]:enabled {
     .item-description .template-suggestions { left: -4rem; width: calc(100% + 4rem); }
     .item-icon { padding-inline: .2rem; }
 }
+
+/* Consistent mobile navigation across the portal tools. */
+.navbar .navbar-toggler {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: .3rem .6rem;
+    color: var(--bs-navbar-color);
+    border-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+.navbar .navbar-toggler :is(i, svg) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; line-height: 1; }
+@media (min-width: 1200px) { .navbar.navbar-expand-xl .navbar-toggler { display: none; } }
