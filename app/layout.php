@@ -74,13 +74,14 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
     $accent = $brand['primary_color'];
     $header = $brand['header_color'];
     $name = ($brand['company_name'] !== '' ? $brand['company_name'] . ' · ' : '') . APP_NAME;
+    $documentTitle = ($title !== '' && $title !== APP_NAME ? $title . ' · ' : '') . APP_NAME . ($brand['company_name'] !== '' ? ' · ' . $brand['company_name'] : '');
     ?>
 <!doctype html>
 <html lang="de" data-theme-default="<?= esc($brand['theme']) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= esc($title . ' · ' . $name) ?></title>
+    <title><?= esc($documentTitle) ?></title>
     <script src="assets/theme.js"></script>
     <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
