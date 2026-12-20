@@ -112,7 +112,7 @@ try {
     match ($page) {
         'team' => teamView($db, $config, $user['id']),
         'system' => systemView($db, $brand, $config),
-        'profile' => profileView($user, $config),
+        'profile' => profileView($user, $config, $db),
         'share' => sharingView($db, $case, $grants),
         'import' => importView($db, $brand),
         default => editorView($cases->listing($page === 'archive'), $brand, $page === 'archive',

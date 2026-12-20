@@ -211,7 +211,7 @@ function loginView(array $brand, array $config): void {
             <hr><h2 class="h6">Lokaler Zugang</h2>
         <?php endif ?>
         <form method="post" class="vstack gap-3" action="index.php?page=login&amp;local=1"><?php csrf('login') ?>
-            <label>E-Mail<input class="form-control" type="email" name="email" value="<?= esc(value($_POST,'email')) ?>" autocomplete="username" required maxlength="190" autofocus></label>
+            <label>Benutzername oder E-Mail<input class="form-control" type="text" name="email" value="<?= esc(value($_POST,'email')) ?>" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="190" autofocus></label>
             <label>Passwort<input type="password" class="form-control" name="password" required autocomplete="current-password"></label>
             <button class="btn <?= !empty($config['enabled']) ? 'btn-outline-secondary' : 'btn-primary' ?>">Anmelden</button>
         </form>

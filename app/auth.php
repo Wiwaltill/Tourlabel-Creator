@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/local-login.php';
 
 require_once __DIR__ . '/portal-sync.php';
 
@@ -78,10 +79,11 @@ function localLogin(PDO $db, string $email, #[SensitiveParameter] string $passwo
     if (!$stmt->rowCount()) {
         throw new DomainException('Zu viele Anmeldeversuche. Bitte warte zehn Minuten.');
     }
-    $user = query($db, 'SELECT * FROM users WHERE email=?', [$email])->fetch();
+    $user = PortalLocalLogin\account($db, $email);
+    if ($user && $user['issuer'] !== null) $user = null;
     $hash = $user['password_hash'] ?? '$2y$12$4Ju4gkcsXzTEkZV/kuXjs.3JHWG7zpxDl2pZgBNE40VpLFpPg0bcG';
     if (!password_verify($password, $hash) || !$user || !$user['active'] || strlen($password) > 72) {
-        throw new DomainException('E-Mail oder Passwort ist falsch oder das Konto ist inaktiv.');
+        throw new DomainException('Benutzername, E-Mail oder Passwort ist falsch oder das Konto ist inaktiv.');
     }
     query($db, 'DELETE FROM attempts WHERE ip=?', [$ip]);
     establishSession($user);
@@ -100,8 +102,10 @@ function changeProfile(PDO $db, array $user): void
         }
         $hash = passwordForStorage(rawPost('password'));
     }
+    PortalLocalLogin\initialize($db);
     $image = uploaded('avatar');
     $db->beginTransaction();
+    if (array_key_exists('local_username', $_POST)) PortalLocalLogin\saveUsername($db, (int)$user['id'], $_POST['local_username']);
     $updated = query($db, 'UPDATE users SET name=?, password_hash=?, revision=revision+1 WHERE id=? AND revision=?',
         [$name, $hash, $user['id'], $user['revision']]);
     if (!$updated->rowCount()) {

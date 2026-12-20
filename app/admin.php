@@ -200,7 +200,7 @@ function systemView(PDO $db, array $brand, array $config): void {
     </div>
 <?php }
 
-function profileView(array $user, array $config): void { ?>
+function profileView(array $user, array $config, PDO $db): void { ?>
     <h1 class="h3 mb-4">Mein Profil</h1>
     <section class="card card-body">
         <h2 class="h5"><?= esc($user['name']) ?></h2>
@@ -209,7 +209,7 @@ function profileView(array $user, array $config): void { ?>
             <a href="<?= esc($config['issuer']) ?>" class="align-self-start" target="_blank" rel="noopener noreferrer">Profil im Produktionsportal verwalten <?= icon('box-arrow-up-right') ?></a>
         <?php else: ?>
             <form method="post" enctype="multipart/form-data" class="vstack gap-3"><?php csrf('profile') ?>
-                <label>Name<input class="form-control" name="name" maxlength="120" required value="<?= esc($user['name']) ?>"></label>
+                <label>Name<input class="form-control" name="name" maxlength="120" required value="<?= esc($user['name']) ?>"></label><label>Lokaler Benutzername (optional)<input class="form-control" name="local_username" maxlength="64" autocomplete="username" value="<?= esc(PortalLocalLogin\username($db, (int)$user['id'])) ?>"><span class="form-text">3–64 Zeichen (a–z, 0–9, Punkt, Bindestrich, Unterstrich). Die Anmeldung per E-Mail bleibt möglich.</span></label>
                 <?php imageField('avatar', 'Profilbild', $user['avatar']) ?>
                 <details>
                     <summary>Passwort ändern</summary>
