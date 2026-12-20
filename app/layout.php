@@ -78,7 +78,7 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
     ?>
 <!doctype html>
 <html lang="de" data-theme-default="<?= esc($brand['theme']) ?>">
-<head><script src="assets/password-visibility.js" defer></script>
+<head><link rel="stylesheet" href="assets/password-visibility.css?v=2"><script src="assets/password-visibility.js?v=2" defer></script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= esc($documentTitle) ?></title>

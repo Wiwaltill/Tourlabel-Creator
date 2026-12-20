@@ -23,6 +23,13 @@
             input.dataset.passwordField = '';
             const wrapper = document.createElement('span');
             wrapper.className = 'portal-password-field';
+            // Keep field spacing outside the control so the icon remains centered.
+            for (const name of [...input.classList]) {
+                if (/^m[trblsexy]?-(?:(?:sm|md|lg|xl|xxl)-)?(?:auto|[0-5])$/.test(name)) {
+                    wrapper.classList.add(name);
+                    input.classList.remove(name);
+                }
+            }
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'portal-password-toggle';
@@ -44,9 +51,6 @@
         });
     }
     function start() {
-        const style = document.createElement('style');
-        style.textContent = '.portal-password-field{display:block;position:relative;width:100%}.portal-password-field>input.form-control{padding-right:3rem}.portal-password-toggle{position:absolute;right:1px;top:1px;display:flex;align-items:center;justify-content:center;width:2.75rem;height:calc(100% - 2px);max-height:3rem;border:0;border-radius:var(--bs-border-radius,.375rem);background:transparent;color:var(--bs-secondary-color,#6c757d);cursor:pointer}.portal-password-toggle:hover{color:var(--bs-body-color,#212529);background:rgba(127,127,127,.1)}.portal-password-toggle:focus-visible{outline:2px solid currentColor;outline-offset:-3px}.portal-password-toggle:disabled{opacity:.5;cursor:default}';
-        document.head.append(style);
         init();
         new MutationObserver(init).observe(document.body, {childList:true, subtree:true});
         document.addEventListener('submit', event => conceal(event.target), true);
