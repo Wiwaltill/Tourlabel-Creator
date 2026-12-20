@@ -151,11 +151,7 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
 
 function bottom(): void { ?>
 </main>
-<footer class="border-top py-3 mt-4">
-    <div class="container-xxl small text-body-secondary d-flex justify-content-between gap-3">
-        <span><?= APP_NAME ?></span><span>Flightcase-Labels</span>
-    </div>
-</footer>
+<?php require_once __DIR__.'/suite-ui/footer.php'; \PortalSuiteUi\footer(APP_NAME,'Wiwaltill/Tourlabel-Creator',null); ?>
 </body>
 </html>
 <?php }
