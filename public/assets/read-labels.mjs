@@ -132,10 +132,10 @@ export async function readLabels(file, onProgress = () => {}) {
     if (!new TextDecoder().decode(data.subarray(0, 1024)).includes('%PDF-')) {
         throw new Error('Die Datei ist keine PDF-Datei.');
     }
-    const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs').catch(() => {
+    const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs?v=6.5.438').catch(() => {
         throw new Error('Das Modul für den PDF-Import konnte nicht geladen werden. Bitte lade die Seite neu.');
     });
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs?v=6.5.438', import.meta.url).href;
     // Only read the embedded text layer. Never render images, run actions or
     // fetch fonts and other resources referenced by the document.
     const task = pdfjs.getDocument({
