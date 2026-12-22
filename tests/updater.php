@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/../app/portal-updater/engine.php';
 require __DIR__.'/../app/portal-updater/controller.php';
 require __DIR__.'/../app/portal-updater/footer.php';
+require __DIR__.'/../app/portal-updater/bootstrap-guard.php';
 use function PortalSuiteUpdater\{options,update_allowed_path,update_release,update_stage,update_install_archive,update_rollback,update_remove_tree,update_backup_path,load_json_file_path,data_path,save_json,update_write};
 function updater_assert(bool $ok,string $label):void {if(!$ok)throw new RuntimeException($label);}
 function updater_fails(callable $fn):void {try{$fn();}catch(Throwable $e){return;}throw new RuntimeException('Expected updater rejection');}
@@ -20,6 +21,12 @@ function archive(string $root,string $version,array $extra=[]):string {
     $zip->close();return $name;
 }
 try {
+    mkdir($root.'/guard-case',0700);
+    updater_assert(PortalSuiteUpdater\ensure_private_root_guard($root.'/guard-case'),'Missing root guard was not created');
+    updater_assert(file_get_contents($root.'/guard-case/.htaccess')==="Require all denied\n",'Unexpected root guard content');
+    file_put_contents($root.'/guard-case/.htaccess',"# custom rule\n");
+    updater_assert(PortalSuiteUpdater\ensure_private_root_guard($root.'/guard-case')&&file_get_contents($root.'/guard-case/.htaccess')==="# custom rule\n",'Existing server configuration was overwritten');
+    updater_assert(!PortalSuiteUpdater\ensure_private_root_guard($root.'/does-not-exist'),'Nonexistent application root accepted');
     ob_start();PortalSuiteUi\footer('Test & Tool','Wiwaltill/sso','index.php?page=updates');$footer=ob_get_clean();
     updater_assert(substr_count($footer,'<svg')===2&&str_contains($footer,'aria-label="Updates"')&&str_contains($footer,'Test &amp; Tool')&&!str_contains($footer,'Aktuell'),'Shared admin footer is inconsistent');
     updater_assert(str_contains($footer,'d-flex flex-nowrap justify-content-between')&&!str_contains($footer,'flex-wrap')&&str_contains($footer,'d-none d-sm-inline')&&str_contains($footer,'aria-label="GitHub (öffnet in einem neuen Tab)"'),'Footer must stay compact on mobile with accessible icon links');
