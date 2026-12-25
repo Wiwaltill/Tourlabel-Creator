@@ -183,7 +183,7 @@ function systemView(PDO $db, array $brand, array $config): void {
                 <label>Kopplungsschlüssel<input type="password" name="key" class="form-control" autocomplete="new-password" <?= $config ? 'placeholder="Leer lassen, um den bisherigen Schlüssel zu behalten"' : 'required' ?>></label>
                 <label class="form-check m-0"><input class="form-check-input" type="checkbox" name="enabled" <?= !$config || $config['enabled'] ? 'checked' : '' ?>> Anmeldung über das Produktionsportal aktivieren</label>
                 <label class="form-check m-0"><input class="form-check-input" type="checkbox" name="use_brand" <?= !$config || $central ? 'checked' : '' ?>> Firmenname, Logo, Farben und Darstellung vom Portal übernehmen</label>
-                <p class="form-text m-0">Die Rollen verwaltest du unter „Team“. Die <a href="index.php?page=login&amp;local=1">lokale Anmeldung</a> bleibt als Notfallzugang erreichbar.</p>
+                <p class="form-text m-0">Die Rollen verwaltest du unter „Team“. Bei aktivierter Portalverbindung erfolgt die Anmeldung ausschließlich über das SSO.</p>
                 <button class="btn btn-primary align-self-start"><?= icon('link-45deg') ?> Verbindung prüfen und speichern</button>
             </form>
             <?php if ($config): ?>

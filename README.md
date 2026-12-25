@@ -1,5 +1,7 @@
 # Tourlabel Creator
 
+Für die zusätzliche SAML-Anmeldung und die verbindliche SSO-Pflicht bei aktiver Kopplung gilt der [zentrale SAML-Leitfaden](https://github.com/Wiwaltill/sso/blob/main/integrations/saml.md). Zuerst das Portal mit PHP 8.3+ aktualisieren, anschließend dieses Tool (PHP 8.2+, OpenSSL, DOM, zlib, cURL). Bestehende Kontenzuordnungen und Rollen bleiben erhalten. Lokale Passwortanmeldungen und `local=1` sind bei aktiver Kopplung gesperrt; ohne aktive Kopplung bleibt die lokale Anmeldung verfügbar. Ein Portalausfall aktiviert keinen lokalen Zugang.
+
 Tourlabels für Flightcases im Browser erstellen, im Team pflegen und als druckfertige A4-PDFs herunterladen. Auf jedem Bogen ist Platz für zwei Labels mit **178 × 127 mm**. Die App läuft auf PHP-Webspace mit SQLite, wahlweise eigenständig oder mit dem Produktionsportal.
 
 ## Leitfäden für Entwicklung und Portal-Integration
@@ -31,7 +33,7 @@ Für eine separate lokale Testinstallation genügt im Projektordner `php -S 127.
 2. Im Produktionsportal unter **System → Dienste koppeln** einen Dienst mit dieser Startadresse anlegen und die Rücksprungadresse vergleichen. Unter **Team → Freigegebene Konten** die gewünschten Konten freigeben, einschließlich der Admins.
 3. Portal-Adresse, Dienst-ID und Kopplungsschlüssel in Tourlabel Creator eintragen, die gewünschten Optionen aktivieren und **Verbindung prüfen und speichern** wählen. Die Portal-Adresse muss exakt der vom Portal ausgegebenen Adresse entsprechen, inklusive eines möglichen Unterpfads und `index.php`.
 4. Unter **Team** dem eigenen Portalkonto die passende Rolle zuweisen. Das erste lokale Administratorkonto bleibt als Notfallzugang erhalten. Durch die Kopplung werden gleichnamige lokale Konten und Portalkonten nicht zusammengelegt.
-5. Die Dienstekachel im Portal in einem zweiten Browserfenster prüfen. Bei aktivem SSO startet der normale Einstieg direkt die Portalanmeldung. Die lokale Anmeldung bleibt unter `index.php?page=login&local=1` erreichbar.
+5. Die Dienstekachel im Portal in einem zweiten Browserfenster prüfen. Bei aktivem SSO startet der normale Einstieg direkt die Portalanmeldung. Bei aktiver Kopplung erfolgt die Anmeldung ausschließlich über das Portal.
 
 Apache 2.4 benötigt `mod_rewrite` und die Freigabe der Regeln in `public/.htaccess`. Beim Aktualisieren auch diese versteckte Datei und `public/portal-sync.php` übertragen. Bei Nginx beide Routen intern auf die PHP-Einstiege abbilden, beispielsweise im Domainstamm mit den folgenden Regeln und der bestehenden PHP-FPM-Konfiguration.
 

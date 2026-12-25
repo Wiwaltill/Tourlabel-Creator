@@ -2,6 +2,8 @@
 declare(strict_types=1);
 header('X-Robots-Tag: noindex, nofollow');
 
+require_once __DIR__.'/../app/saml/SamlSp.php';
+if(($_GET['page']??'')==='portal-login')PortalSuiteSaml\SamlSp::bridge();
 require_once __DIR__ . '/../app/core.php';
 require_once __DIR__ . '/../app/auth.php';
 require_once __DIR__ . '/../app/actions.php';
@@ -52,26 +54,28 @@ try {
     if ($page === 'image') {
         deliverImage($db, $user, branding($db), value($_GET, 'key'));
     }
-    if ($page === 'portal-login' && !$post) {
+    if ($page === 'portal-login') {
         if (empty($config['enabled']) || !secureRequest()) {
             throw new DomainException('Die Portalanmeldung ist nicht aktiv oder HTTPS fehlt.');
         }
         $client = portalClient($config);
-        if (!isset($_GET['state']) && !isset($_GET['code']) && !isset($_GET['error'])) {
-            redirect($client->begin());
+        if (!$post) {
+            redirect($client->begin(setting($db,'base').'/portal-login'));
         }
-        portalLogin($db, $config, $client, value($_GET, 'state'), value($_GET, 'code'));
-        redirect();
+        portalLogin($db, $config, $client, '', '');
+        $return=PortalSuiteSaml\SamlSp::returnTarget($_SESSION['portal_return_to']??null,'index.php');unset($_SESSION['portal_return_to']);
+        redirect($return);
     }
     if (!$user) {
         if ($json) {
             respond(['error' => 'Sitzung abgelaufen. Melde dich in einem zweiten Tab an und lade die Seite neu.'], 401);
         }
-        if ($action === 'login') {
+        if ($action === 'login' && empty($config['enabled'])) {
             localLogin($db, value($_POST, 'email'), rawPost('password'));
             redirect();
         }
-        if (!$post && !empty($config['enabled']) && !isset($_GET['local']) && !isset($_SESSION['flash'])) {
+        if (!empty($config['enabled']) && !isset($_SESSION['flash'])) {
+            $_SESSION['portal_return_to']=PortalSuiteSaml\SamlSp::returnTarget($_SERVER['REQUEST_URI']??null,'index.php');
             redirect('portal-login.php');
         }
         loginView(branding($db), $config);

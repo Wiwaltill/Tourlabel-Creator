@@ -96,11 +96,13 @@ $transport = static function (string $url) use ($config, $issuer, $base, $expire
     return [200, json_encode($reply, JSON_THROW_ON_ERROR)];
 };
 $client = new Portal($issuer, $config['client_id'], $config['key'], $transport);
-$login = static function () use ($client, $db, $config): void {
-    parse_str(parse_url($client->begin(), PHP_URL_QUERY), $params);
-    portalLogin($db, $config, $client, $params['state'], bin2hex(random_bytes(32)));
+$login = static function () use ($db, $config, &$subject, $issuer, $expires): void {
+    finishPortalLogin($db,$config,$subject+['iss'=>$issuer,'services_ticket'=>$expires.'.'.str_repeat('c',64),'services_expires'=>$expires]);
 };
 updateConnection($db, $config, $client);
+denied(fn()=>localLogin($db,$email,'neues Testpasswort'));
+establishSession($admin);
+check(currentUser($db,$config,$client)===null,'Enabled SSO must invalidate an existing local session');
 $brand = branding($db);
 check($brand['print_owner'] === 'Portal GmbH' && $brand['print_logo'] === 'portal' && $brand['logo'] === 'portal',
     'Portal owner or logo missing');

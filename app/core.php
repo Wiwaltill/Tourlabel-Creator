@@ -69,7 +69,7 @@ function startWeb(): void
         'gc_maxlifetime' => 28800,
     ]);
     $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['csrf'], rawPost('csrf'))) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !(($_GET['page']??'')==='portal-login' && isset($_POST['SAMLResponse'])) && !hash_equals($_SESSION['csrf'], rawPost('csrf'))) {
         http_response_code(403);
         exit('Die Sitzung ist abgelaufen oder die Datei ist zu groß. Bitte lade die Seite neu.');
     }

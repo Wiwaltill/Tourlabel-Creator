@@ -60,7 +60,7 @@ function establishSession(array $user, array $portalSession = []): void
     session_regenerate_id(true);
     $_SESSION = [
         'id' => $user['id'], 'revision' => $user['revision'], 'csrf' => bin2hex(random_bytes(32)),
-        'expires' => time() + 28800, 'portal_pending' => $_SESSION['portal_pending'] ?? [],
+        'expires' => time() + 28800, 'portal_saml' => $_SESSION['portal_saml'] ?? [],
     ] + $portalSession;
 }
 
@@ -72,6 +72,7 @@ function clearLogin(): void
 
 function localLogin(PDO $db, string $email, #[SensitiveParameter] string $password): void
 {
+    if(!empty(setting($db,'portal',[])['enabled']))throw new DomainException('Bitte über das Produktionsportal anmelden.');
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
     query($db, 'DELETE FROM attempts WHERE stamp<?', [time() - 600]);
     $stmt = query($db, 'INSERT INTO attempts(ip,stamp) SELECT ?,? WHERE (SELECT COUNT(*) FROM attempts WHERE ip=?)<10',
@@ -189,6 +190,12 @@ function configurePortal(PDO $db, array $old): void
 function portalLogin(PDO $db, array $config, Portal $client, string $state, string $code): void
 {
     $identity = $client->exchange($state, $code);
+    finishPortalLogin($db,$config,$identity);
+}
+
+// The identity must already be validated by the SAML client and backend exchange.
+function finishPortalLogin(PDO $db, array $config, array $identity): void
+{
     $current = setting($db, 'portal');
     if (empty($current['enabled']) || $current['issuer'] !== $identity['iss'] || $current['revision'] !== $config['revision']) {
         throw new DomainException('Die Kopplung wurde geändert. Bitte melde dich erneut an.');
@@ -197,10 +204,12 @@ function portalLogin(PDO $db, array $config, Portal $client, string $state, stri
     if (!$user['active']) {
         throw new DomainException('Dieser Zugang ist deaktiviert.');
     }
+    $returnTo=$_SESSION['portal_return_to']??'index.php';
     establishSession($user, [
         'connection' => $config['revision'], 'ticket' => $identity['services_ticket'],
         'ticket_end' => $identity['services_expires'],
     ]);
+    $_SESSION['portal_return_to']=$returnTo;
 }
 
 function currentUser(PDO $db, array $config, ?Portal $client = null): ?array
@@ -214,6 +223,7 @@ function currentUser(PDO $db, array $config, ?Portal $client = null): ?array
         return null;
     }
     if ($user['issuer'] === null) {
+        if(!empty($config['enabled'])){clearLogin();return null;}
         return $user;
     }
     if (empty($config['enabled']) || $user['issuer'] !== $config['issuer']

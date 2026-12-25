@@ -1,0 +1,1 @@
+{"require":{"onelogin/php-saml":"4.6.0"},"config":{"platform":{"php":"8.2.0"},"allow-plugins":false},"autoload":{}}

@@ -7,7 +7,7 @@ $updateState=PortalSuiteUpdater\run([
  'name'=>APP_NAME,'repository'=>'Wiwaltill/Tourlabel-Creator','manifest'=>'portal-version.json',
  'allowed'=>['app/','public/','portal-version.json','LICENSE','README.md'],
  'protected'=>['storage/','private/','public/uploads/'], 'retired'=>['app/suite-ui/footer.php'],
- 'required'=>['public/assets/suite-ui.js','public/assets/suite-ui.css','app/core.php','app/layout.php','app/updater.php','public/index.php','public/.htaccess','public/assets/updater-ui.js','portal-version.json','app/portal-updater/controller.php','app/portal-updater/engine.php','app/portal-updater/view.php','app/portal-updater/maintenance.php','app/portal-updater/footer.php','app/portal-updater/ui.js'],
+ 'required'=>['app/saml/SamlSp.php','app/saml/vendor/autoload.php','app/saml/vendor/onelogin/php-saml/src/Saml2/Response.php','public/assets/suite-ui.js','public/assets/suite-ui.css','app/core.php','app/layout.php','app/updater.php','public/index.php','public/.htaccess','public/assets/updater-ui.js','portal-version.json','app/portal-updater/controller.php','app/portal-updater/engine.php','app/portal-updater/view.php','app/portal-updater/maintenance.php','app/portal-updater/footer.php','app/portal-updater/ui.js'],
  'url'=>'index.php?page=updates','is_admin'=>true,'csrf_name'=>'csrf','csrf'=>$_SESSION['csrf']
 ]);
 top('Updates','updates',$brand,$user,$config);
