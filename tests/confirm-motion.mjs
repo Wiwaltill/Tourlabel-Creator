@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+const {Window}=await import(process.argv[2]?pathToFileURL(resolve(process.argv[2])).href:'happy-dom');
+const w=new Window({url:'https://labels.example.org/'}),pause=()=>new Promise(r=>setTimeout(r,5));
+w.matchMedia=()=>({matches:true});
+w.document.body.innerHTML='<form data-confirm="Wirklich löschen?"><button name="action" value="delete">Löschen</button></form>';
+w.eval(fs.readFileSync('public/assets/suite-ui.js','utf8'));w.eval(fs.readFileSync('public/assets/app.js','utf8'));
+let sends=0;w.document.addEventListener('submit',e=>{if(!e.defaultPrevented){sends++;assert.equal(e.submitter.value,'delete');}e.preventDefault();});
+const form=w.document.querySelector('form'),button=form.querySelector('button');
+form.requestSubmit(button);await pause();w.document.querySelector('[data-cancel]').click();await pause();assert.equal(sends,0);
+form.requestSubmit(button);form.requestSubmit(button);await pause();assert.equal(w.document.querySelectorAll('dialog').length,1);w.document.querySelector('[data-ok]').click();await pause();assert.equal(sends,1);
+w.close();console.log('PASS branded confirmation cancels or submits exactly once with the original action');

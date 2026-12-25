@@ -1,5 +1,5 @@
 import { enableReorder } from './reorder.mjs';
-import { itemText, postForm } from './forms.mjs';
+import { itemText, postForm } from './forms.mjs?v=aec46c5feb80';
 import { findTemplates, suggestionItems } from './template-search.mjs';
 import { enableSuggestions } from './template-suggestions.mjs';
 

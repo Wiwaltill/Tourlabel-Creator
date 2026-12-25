@@ -14,6 +14,7 @@ function editing() {
 async function refresh(reason) {
     if (loading || document.hidden || editing()) return;
     loading = true;
+    const done=window.PortalUI?.busy(directory);
     try {
         const response = await fetch(location.href, {
             headers: { 'X-Directory-Refresh': reason }, cache: 'no-store', redirect: 'error',
@@ -21,11 +22,14 @@ async function refresh(reason) {
         if (!response.ok) return;
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const next = page.getElementById('portal-directory');
-        if (next && !directory.isEqualNode(next) && !editing()) directory.replaceChildren(...next.childNodes);
+        if (next && !directory.isEqualNode(next) && !editing()) {
+            if(window.PortalUI) window.PortalUI.morph(directory,next);
+            else directory.replaceChildren(...next.childNodes);
+        }
     } catch {
         // Keep the last working list until the next successful refresh.
     } finally {
-        loading = false;
+        loading = false; done?.();
     }
 }
 

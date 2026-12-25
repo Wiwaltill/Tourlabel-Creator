@@ -1,6 +1,6 @@
 import { preview, createPdf } from './labels.mjs?v=owner-profiles';
-import { setupItems, setItems, readItems } from './items.mjs';
-import { itemText, postForm } from './forms.mjs';
+import { setupItems, setItems, readItems } from './items.mjs?v=b8ff2765ef74';
+import { itemText, postForm } from './forms.mjs?v=aec46c5feb80';
 import { categorySuggestions, suggestionKey } from './template-search.mjs';
 import { enableSuggestions } from './template-suggestions.mjs';
 import { caseList, bulkPlan, duplicateCaseName, ownerKey, ownerOptions } from './case-list.mjs?v=free-number';

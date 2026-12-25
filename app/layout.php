@@ -78,7 +78,7 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
     ?>
 <!doctype html>
 <html lang="de" data-theme-default="<?= esc($brand['theme']) ?>">
-<head><link rel="stylesheet" href="assets/password-visibility.css?v=2"><script src="assets/password-visibility.js?v=2" defer></script>
+<head><link rel="stylesheet" href="assets/suite-ui.css?v=<?= filemtime(__DIR__.'/../public/assets/suite-ui.css') ?>"><script src="assets/suite-ui.js?v=<?= filemtime(__DIR__.'/../public/assets/suite-ui.js') ?>" defer></script><link rel="stylesheet" href="assets/password-visibility.css?v=2"><script src="assets/password-visibility.js?v=2" defer></script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= esc($documentTitle) ?></title>
@@ -95,12 +95,12 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
         --header-ink: <?= ink($header) ?>;
     }</style>
     <script defer src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-    <script defer src="assets/app.js"></script>
+    <script defer src="assets/app.js?v=<?= filemtime(__DIR__ . '/../public/assets/app.js') ?>"></script>
     <?php if ($editor): ?>
         <script defer src="assets/vendor/jspdf/jspdf.umd.min.js"></script>
         <script type="module" src="assets/editor.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/editor.mjs') ?>"></script>
     <?php elseif ($page === 'import'): ?>
-        <script type="module" src="assets/import.mjs"></script>
+        <script type="module" src="assets/import.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/import.mjs') ?>"></script>
     <?php elseif (in_array($page, ['team', 'share'], true) && !empty($config['enabled'])): ?>
         <script type="module" src="assets/portal-directory.mjs?v=<?= filemtime(__DIR__ . '/../public/assets/portal-directory.mjs') ?>"></script>
     <?php endif ?>

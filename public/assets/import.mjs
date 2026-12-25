@@ -1,5 +1,5 @@
 import { readLabels } from './read-labels.mjs';
-import { itemText, postForm } from './forms.mjs';
+import { itemText, postForm } from './forms.mjs?v=aec46c5feb80';
 
 const byId = id => document.getElementById(id);
 const fileInput = byId('pdf-files');
@@ -69,7 +69,9 @@ function render(cases) {
 async function parseFiles(files) {
     if (!files.length || fileInput.disabled) return;
     fileInput.disabled = true;
-    review.hidden = true;
+    const hadResults=!review.hidden;
+    review.hidden = false;
+    const done=window.PortalUI?.busy(review,{initial:!hadResults,shape:'cards'});
     status('import-error');
     status('import-warnings');
     const warnings = [], labels = [];
@@ -90,8 +92,10 @@ async function parseFiles(files) {
             }
         }
         status('import-warnings', warnings.join('\n'));
-        render(labels);
+        if(labels.length || !hadResults) render(labels);
     } finally {
+        done?.();
+        if(!hadResults && !labels.length) review.hidden=true;
         fileInput.disabled = false;
         fileInput.value = '';
         status('import-status');

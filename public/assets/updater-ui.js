@@ -54,7 +54,7 @@
                 if(result.ok && result.reload){location.assign(form.action);return;}
                 const parsed=new DOMParser().parseFromString(result.html,'text/html');const updated=parsed.querySelector('[data-suite-updater]');
                 if(!updated)throw Error('Der Updaterstatus konnte nicht aktualisiert werden.');
-                form.closest('[data-suite-updater]').replaceWith(updated);messages(updated);
+                const host=form.closest('[data-suite-updater]');if(window.PortalUI)window.PortalUI.morph(host,updated);else host.replaceWith(updated);messages(window.PortalUI?host:updated);
             } catch(error) {status.className='alert alert-danger mt-2';status.textContent=error.message;}
         } finally {busy.delete(form);form.removeAttribute('aria-busy');if(button)button.disabled=false;}
     },true);
