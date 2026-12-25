@@ -82,19 +82,21 @@
         }
         return current;
     }
-    function menu(menu, source) {
+    function menu(menu, source, motion = true) {
         if (!menu || !source) return;
         menu.dataset.suiteMenu=''; menu.style.translate=''; menu.style.maxHeight='';
         let rect=menu.getBoundingClientRect();const origin=source.getBoundingClientRect();
-        const dx=rect.right>innerWidth-8 ? innerWidth-8-rect.right : rect.left<8 ? 8-rect.left : 0;
+        // Bootstrap/Popper owns responsive placement; never add a persistent offset to it.
+        const managed=source.matches('[data-bs-toggle="dropdown"]');
+        const dx=managed ? 0 : rect.right>innerWidth-8 ? innerWidth-8-rect.right : rect.left<8 ? 8-rect.left : 0;
         let dy=0;
-        if(rect.bottom>innerHeight-8 && origin.top>innerHeight-origin.bottom) dy=origin.top-rect.bottom-6;
+        if(!managed && rect.bottom>innerHeight-8 && origin.top>innerHeight-origin.bottom) dy=origin.top-rect.bottom-6;
         menu.style.translate=dx+'px '+dy+'px';rect=menu.getBoundingClientRect();
         if(rect.bottom>innerHeight-8)menu.style.maxHeight=Math.max(80,innerHeight-rect.top-8)+'px';
         const x=Math.max(0,Math.min(rect.width,origin.left+origin.width/2-rect.left));
         const y=origin.bottom<=rect.top+2 ? 0 : origin.top>=rect.bottom-2 ? rect.height : Math.max(0,Math.min(rect.height,origin.top+origin.height/2-rect.top));
         menu.style.transformOrigin=x+'px '+y+'px';
-        void animate(menu,[{opacity:0,scale:'.98'},{opacity:1,scale:'1'}],{duration:140});
+        if(motion)void animate(menu,[{opacity:0,scale:'.98'},{opacity:1,scale:'1'}],{duration:140});
     }
     function firstFocus(dialog) {
         return dialog.querySelector('[autofocus]:not([disabled])') || dialog.querySelector('[data-confirm-cancel],[data-app-confirm-cancel],[data-cancel]')
@@ -166,6 +168,7 @@
             void animate(details,[{height:details.getBoundingClientRect().height+'px',overflow:'clip'},{height:summary.getBoundingClientRect().height+'px',overflow:'clip'}],{duration:160}).then(()=>{details.open=false;disclosures.delete(details);});
         });
         document.addEventListener('close',event=>returnFocus(event.target),true);
+        window.addEventListener('resize',()=>{for(const popup of document.querySelectorAll('.dropdown-menu.show,details[open] > .dropdown-menu'))menu(popup,popup.closest('details')?.querySelector('summary') || popup.parentElement.querySelector('[data-bs-toggle="dropdown"]'),false);});
         document.addEventListener('shown.bs.dropdown',event=>{const popup=event.target.closest('.dropdown')?.querySelector('.dropdown-menu');if(popup)syncMenu(popup);});
         document.addEventListener('shown.bs.modal',event=>focusDialog(event.target));
         document.addEventListener('hidden.bs.modal',event=>returnFocus(event.target));

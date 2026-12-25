@@ -40,6 +40,8 @@ function fixture(reduced=false){
  source.getBoundingClientRect=()=>({left:310,right:350,top:50,bottom:80,width:40,height:30});
  popup.getBoundingClientRect=()=>({left:250,right:450,top:82,bottom:282,width:200,height:200});w.innerWidth=393;w.innerHeight=800;
  ui.menu(popup,source);assert.equal(popup.style.translate,'-65px 0px');assert(popup.style.transformOrigin);assert(animations.some(a=>a.node===popup));
+ source.dataset.bsToggle='dropdown';ui.menu(popup,source);assert.equal(popup.style.translate,'0px 0px');
+ popup.classList.add('show');popup.parentElement.append(source);w.dispatchEvent(new w.Event('resize'));assert.equal(popup.style.translate,'0px 0px');
  const button=w.document.createElement('button');button.dataset.bsToggle='dropdown';button.innerHTML='<i class="bi bi-circle-half" data-theme-current-icon></i>';w.document.body.append(button);await pause(5);
  const count=animations.length;button.querySelector('i').className='bi bi-sun';await pause(10);assert(animations.length>count);assert(!button.querySelector('.suite-icon-ghost'));
  // A navigated page must still be observed after the body is replaced.
