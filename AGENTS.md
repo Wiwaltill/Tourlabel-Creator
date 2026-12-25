@@ -6,6 +6,17 @@ Beauftragte Änderungen prüfen, angemessen testen, committen und nach Abgleich 
 
 Ohne ausdrücklichen Release-Auftrag des Benutzers keine Versionsänderungen, Tags oder GitHub-Releases erstellen, auch keine Entwürfe. Commit und Push sind keine Release-Freigabe.
 
+## Portal-Integration und gemeinsame Oberfläche
+
+Vor Arbeiten an der Portal-Anbindung oder der gemeinsamen Oberfläche die zentralen Vorgaben im SSO-Repository lesen:
+
+- [Verbindliche Agentenübergabe und Abnahme](https://github.com/Wiwaltill/sso/blob/main/integrations/AGENT-HANDOFF.md)
+- [Integrationsleitfaden](https://github.com/Wiwaltill/sso/blob/main/integrations/README.md)
+- [Dienste-Menüs: Layout, Bootstrap-Beispiel und Browser-Abnahme](https://github.com/Wiwaltill/sso/blob/main/integrations/header-menus.md)
+- [API-Vertrag v1](https://github.com/Wiwaltill/sso/blob/main/integrations/portal-api-v1.md)
+
+Den aktuellen Stand der Leitfäden mit dem tatsächlichen Code abgleichen. Die gemeinsamen Regeln werden zentral gepflegt; im Zielprojekt keine abweichende Kopie der Vorgaben anlegen.
+
 ## Private Angaben in veröffentlichten Dateien
 
 Keine persönlichen Betreiber-Domains, produktiven Instanzadressen, privaten absoluten Rechner-/Checkout-Pfade oder Zugangsdaten in Dokumentation, Leitfäden, Konfigurationsbeispielen oder Testdaten veröffentlichen. Beispiele verwenden reservierte Domains wie `example.org`, `example.com`, `example.net` oder `example.test`; für Dateien projektbezogene relative Pfade oder neutrale Platzhalter verwenden. Konkrete Instanzwerte gehören ausschließlich in private Laufzeitkonfiguration, die nicht versioniert wird.

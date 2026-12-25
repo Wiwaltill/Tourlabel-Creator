@@ -2,6 +2,17 @@
 
 Tourlabels für Flightcases im Browser erstellen, im Team pflegen und als druckfertige A4-PDFs herunterladen. Auf jedem Bogen ist Platz für zwei Labels mit **178 × 127 mm**. Die App läuft auf PHP-Webspace mit SQLite, wahlweise eigenständig oder mit dem Produktionsportal.
 
+## Leitfäden für Entwicklung und Portal-Integration
+
+Für neue Integrationen, die gemeinsame Oberfläche und beauftragte Fremdagenten gelten die zentralen Leitfäden des Produktionsportals:
+
+- [Verbindliche Agentenübergabe und Abnahme](https://github.com/Wiwaltill/sso/blob/main/integrations/AGENT-HANDOFF.md)
+- [Integrationsleitfaden](https://github.com/Wiwaltill/sso/blob/main/integrations/README.md)
+- [Dienste-Menüs: Layout, Bootstrap-Beispiel und Browser-Abnahme](https://github.com/Wiwaltill/sso/blob/main/integrations/header-menus.md)
+- [API-Vertrag v1](https://github.com/Wiwaltill/sso/blob/main/integrations/portal-api-v1.md)
+
+Sie enthalten die verbindlichen Vorgaben zu SSO, Freigaben, Gestaltung, Dienste-Menüs, mobiler Bedienung, Footer, Updater und Abnahme. Vor Änderungen den aktuellen Stand lesen und mit dem Code abgleichen.
+
 ## Installation
 
 1. PHP **8.2 oder neuer** mit `pdo_sqlite`, `mbstring` und Sessions bereitstellen. Für Single Sign-on zusätzlich PHP-cURL, `dns_get_record` und ausgehendes HTTPS zum öffentlichen Portal auf Port 443 erlauben.
