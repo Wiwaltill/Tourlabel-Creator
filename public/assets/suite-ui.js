@@ -88,7 +88,8 @@
         let rect=menu.getBoundingClientRect();const origin=source.getBoundingClientRect();
         // Bootstrap/Popper owns responsive placement; never add a persistent offset to it.
         const managed=source.matches('[data-bs-toggle="dropdown"]');
-        const dx=managed ? 0 : rect.right>innerWidth-8 ? innerWidth-8-rect.right : rect.left<8 ? 8-rect.left : 0;
+        const width=document.documentElement.clientWidth || innerWidth;
+        const dx=managed ? 0 : rect.right>width-8 ? width-8-rect.right : rect.left<8 ? 8-rect.left : 0;
         let dy=0;
         if(!managed && rect.bottom>innerHeight-8 && origin.top>innerHeight-origin.bottom) dy=origin.top-rect.bottom-6;
         menu.style.translate=dx+'px '+dy+'px';rect=menu.getBoundingClientRect();
