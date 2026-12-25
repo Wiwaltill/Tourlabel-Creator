@@ -14,7 +14,7 @@
 .suite-action-indicator > .spinner-border { width: 1rem; height: 1rem; border-width: .12em; }
 button.suite-icon-host:not(.portal-password-toggle),summary.suite-icon-host { position: relative; }
 .suite-icon-ghost { position: absolute !important; pointer-events: none; margin: 0 !important; }
-.dropdown-menu[data-suite-menu] { max-width: calc(100vw - 1rem); max-height: 65vh; overflow-y: auto; }
+:where(.dropdown-menu[data-suite-menu]) { max-width: calc(100vw - 1rem); max-height: 65vh; overflow-y: auto; }
 dialog.suite-confirm { width: min(30rem,calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: 1rem; background: var(--bs-body-bg,#fff); color: var(--bs-body-color,#212529); box-shadow: 0 1rem 3rem #0003; }
 dialog.suite-confirm::backdrop { background: #0007; }
 @keyframes suite-shimmer { to { translate: 100% 0; } }
