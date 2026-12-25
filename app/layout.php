@@ -56,11 +56,11 @@ function servicesMenu(array $config): void {
     ?>
     <div class="dropdown">
         <button type="button" class="nav-link dropdown-toggle" data-bs-toggle="dropdown"><?= icon('grid-3x3-gap-fill') ?> Dienste</button>
-        <div class="dropdown-menu dropdown-menu-end">
+        <div class="dropdown-menu dropdown-menu-end portal-services-menu" aria-label="Dienste">
             <a class="dropdown-item" href="<?= esc($config['issuer']) ?>" target="_blank" rel="noopener noreferrer"><?= icon('house-door') ?> Produktionsportal</a>
             <?php if (!empty($_SESSION['services'])): ?><hr class="dropdown-divider"><?php endif ?>
             <?php foreach ($_SESSION['services'] ?? [] as $link): ?>
-                <a class="dropdown-item" href="<?= esc($link['url']) ?>" target="_blank" rel="noopener noreferrer"><?= icon($symbols[$link['icon']] ?? 'globe') ?> <?= esc($link['name']) ?></a>
+                <a class="dropdown-item" href="<?= esc($link['url']) ?>" target="_blank" rel="noopener noreferrer"><?= icon($symbols[$link['icon']] ?? 'globe') ?><span dir="auto"><?= esc($link['name']) ?></span></a>
             <?php endforeach ?>
         </div>
     </div>

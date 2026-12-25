@@ -222,3 +222,9 @@ button[data-move]:enabled {
 }
 .navbar .navbar-toggler :is(i, svg) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; line-height: 1; }
 @media (min-width: 1200px) { .navbar.navbar-expand-xl .navbar-toggler { display: none; } }
+
+/* Keep long header entries readable without horizontal menu scrolling. */
+.navbar .portal-services-menu { width: max-content; min-width: min(20rem, calc(100vw - 2rem)); max-width: min(40rem, calc(100vw - 2rem)); }
+.navbar .portal-services-menu .dropdown-item { white-space: normal; overflow-wrap: anywhere; align-items: flex-start; }
+.navbar .portal-services-menu .dropdown-item > :is(i, svg) { flex: none; margin-top: .2em; }
+.navbar .portal-services-menu .dropdown-item > span { min-width: 0; }
