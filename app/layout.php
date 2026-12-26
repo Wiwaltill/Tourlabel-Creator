@@ -112,11 +112,8 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
 <a class="visually-hidden-focusable p-2" href="#content">Zum Inhalt</a>
 <nav class="navbar navbar-expand-xl shadow-sm sticky-top" aria-label="Hauptnavigation">
     <div class="container-xxl">
-        <a class="navbar-brand" href="index.php">
-            <?php if (!empty($brand['logo'])): ?>
-                <img class="brand-logo" src="<?= esc(imageUrl($brand['logo'])) ?>" alt="">
-            <?php else: ?><?= icon('tags-fill') ?><?php endif ?>
-            <span class="text-truncate"><?= esc($name) ?></span>
+        <a class="navbar-brand suite-brand" href="index.php">
+            <?php require_once __DIR__.'/portal-updater/brand.php'; PortalSuiteUi\brand($brand['company_name'],!empty($brand['logo'])?imageUrl($brand['logo']):'',APP_NAME,'assets/tourlabel.svg'); ?>
         </a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Navigation öffnen"><?= icon('list') ?></button>
         <div class="collapse navbar-collapse" id="mainNavbar">
@@ -202,12 +199,12 @@ function setupView(?string $error): void {
 }
 
 function loginView(array $brand, array $config): void {
+    if(isset($_GET['login']))unset($_SESSION['portal_signed_out']);
     require_once __DIR__.'/saml/AuthUi.php';
     top('Anmelden', 'login', $brand); ?>
-    <div class="card card-body mx-auto my-md-5 login">
-        <?php if(!empty($config['enabled']) && !empty($_SESSION['portal_signed_out'])): PortalSuiteUi\AuthUi::logoutPanel('portal-login.php',$config['issuer']); else: ?>
-        <h1 class="h3">Willkommen zurück.</h1>
-        <p class="text-body-secondary mb-4">Melde dich mit deinem persönlichen Zugang an.</p>
+    <div class="card card-body mx-auto my-md-5 login suite-auth shadow-sm">
+        <?php if(!empty($_SESSION['portal_signed_out'])): PortalSuiteUi\AuthUi::logoutPanel(!empty($config['enabled'])?'portal-login.php':'index.php?page=login&login=1',!empty($config['enabled'])?$config['issuer']:null); else: ?>
+        <?php PortalSuiteUi\AuthUi::heading('Anmelden','Melde dich mit deinem persönlichen Zugang an.'); ?>
         <?php if (!empty($config['enabled'])): ?>
             <a href="portal-login.php" class="btn btn-primary"><?= icon('box-arrow-in-right') ?> Mit dem Produktionsportal anmelden</a>
         <?php endif ?>

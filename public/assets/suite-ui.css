@@ -26,3 +26,20 @@ dialog.suite-confirm::backdrop { background: #0007; }
 }
 
 [data-suite-preview-frame] { position: relative; }
+
+/* Shared suite identity and account presentation. */
+.navbar-brand.suite-brand{display:flex;align-items:center;gap:.55rem;min-width:0;max-width:calc(100% - 4rem);overflow:hidden}
+.suite-brand .suite-company-logo,.suite-brand .suite-app-logo{height:1.75rem!important;width:auto!important;max-width:3rem!important;object-fit:contain;flex:none}
+.suite-company-placeholder{display:inline-flex;align-items:center;justify-content:center;width:1.75rem;height:1.75rem;flex:none;border:1px solid currentColor;border-radius:.35rem;font-size:1rem}
+.suite-brand-divider{height:1.6rem;border-left:1px solid currentColor;opacity:.35;flex:none;margin-inline:.15rem}
+.suite-company-name,.suite-app-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.suite-company-name{max-width:12rem}
+.suite-app-name{font-size:1.1rem}
+.suite-team .suite-account-row{padding-block:.65rem!important;gap:.75rem!important}.suite-team .suite-account-row .form-select{max-width:100%}
+.suite-profile{max-width:64rem;margin-inline:auto}.suite-profile>h1{font-size:1.75rem}.suite-profile .card{margin-bottom:1rem}
+.suite-auth{max-width:28rem!important;margin-inline:auto!important}.suite-auth>h1,.suite-auth>h2,.suite-auth .suite-auth-heading{text-align:center}.suite-auth>p.text-body-secondary{text-align:center}
+.suite-auth .suite-auth-icon{display:block;width:2.5rem;height:2.5rem;margin:0 auto 1rem;opacity:.7}
+.suite-auth form{margin-top:1.5rem}.suite-auth form>button:last-child{margin-top:.75rem;width:100%}.suite-auth hr{margin-block:1.5rem}
+.suite-account-dialog{border:0;border-radius:.75rem;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#212529);width:min(36rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);padding:1.25rem}.suite-account-dialog::backdrop{background:rgba(0,0,0,.45)}
+@media(max-width:767.98px){.suite-brand .suite-company-name{display:none}.suite-brand .suite-app-name{font-size:1rem}.suite-brand{gap:.4rem!important}.suite-team .suite-account-row{align-items:flex-start!important}}
+
+.suite-auth-header{background:var(--portal-header,var(--brand-header,var(--header,#213c4a)));color:var(--portal-header-ink,var(--brand-header-ink,var(--header-ink,#fff)))}.suite-auth-header .navbar-brand{color:inherit;margin:0}.suite-auth-header .suite-brand{max-width:100%}.vcard-login #main-content{flex:1;width:100%;padding:3rem 1rem}.vcard-login .suite-auth{width:min(28rem,100%);margin:0 auto}.suite-auth-header+.login{flex:1;width:100%}

@@ -7,36 +7,13 @@ function teamView(PDO $db, array $config, int $current): void {
     $members = $db->query('SELECT id,name,email,username,issuer,subject,role,active FROM users ORDER BY name COLLATE NOCASE')->fetchAll();
     $granted = setting($db, 'granted', []); ?>
     <h1 class="h3 mb-4">Team</h1>
-    <div class="vstack gap-3">
-        <section class="card card-body">
-            <h2 class="h5 mb-3">Rollen und Zugänge</h2>
-            <p class="mb-1"><strong>Admin</strong> verwaltet alle Cases, Freigaben, Konten und das System.</p>
-            <p class="mb-1"><strong>Nutzer</strong> können alle aktiven Cases bearbeiten und das Archiv einsehen.</p>
-            <p class="mb-0"><strong>Freelancer</strong> arbeiten mit eigenen und ausdrücklich freigegebenen Cases.</p>
-            <?php if ($config): ?>
-                <hr><p>Die Freigabe zur Anmeldung erteilst du im Produktionsportal. Neue Portal-Konten starten als Freelancer.</p>
-                <?php if ($config['enabled']): ?>
-                    <p class="small text-body-secondary">Die Liste aktualisiert sich automatisch. Während du Konten bearbeitest, bleiben deine Eingaben erhalten.</p>
-                <?php endif ?>
-                <form method="post"><?php csrf('sync') ?><button class="btn btn-outline-secondary"><?= icon('arrow-repeat') ?> Freigaben abgleichen</button></form>
-            <?php endif ?>
-        </section>
-        <details class="card card-body">
-            <summary class="h5 mb-0">Lokales Konto anlegen</summary>
-            <form method="post" class="row g-3 mt-1"><?php csrf('add_user') ?>
-                <label class="col-sm-6">Name<input class="form-control" required name="name" maxlength="120"></label>
-                <label class="col-sm-6">E-Mail<input type="email" required name="email" maxlength="190" class="form-control" autocomplete="off"></label>
-                <label class="col-sm-6">Passwort (mind. 12 Zeichen)<input type="password" name="password" class="form-control" autocomplete="new-password" required minlength="12" maxlength="72"></label>
-                <label class="col-sm-6">Rolle<select name="role" class="form-select"><?php options(ROLES, 'freelancer') ?></select></label>
-                <div><button class="btn btn-primary"><?= icon('person-plus') ?> Konto anlegen</button></div>
-            </form>
-        </details>
-        <section class="card card-body" id="portal-directory">
+    <div class="vstack gap-3 suite-team">
+<section class="card card-body" id="portal-directory">
             <h2 class="h5">Konten (<?= count($members) ?>)</h2>
             <?php foreach ($members as $member):
                 $sso = $member['issuer'] !== null;
                 $grantedHere = $sso && $config && $config['issuer'] === $member['issuer'] && in_array($member['subject'], $granted, true); ?>
-                <form method="post" class="border-top py-3"><?php csrf('update_user') ?>
+                <form method="post" class="border-top py-2 suite-account-row" data-suite-account-form><?php csrf('update_user') ?>
                     <input type="hidden" name="id" value="<?= $member['id'] ?>">
                     <div class="d-flex flex-wrap gap-3 align-items-center">
                         <div class="me-auto text-break">
@@ -57,6 +34,31 @@ function teamView(PDO $db, array $config, int $current): void {
                 </form>
             <?php endforeach ?>
         </section>
+        <section class="card card-body">
+            <h2 class="h5 mb-3">Rollen</h2>
+            <p class="mb-1"><strong>Admin</strong> verwaltet alle Cases, Freigaben, Konten und das System.</p>
+            <p class="mb-1"><strong>Nutzer</strong> können alle aktiven Cases bearbeiten und das Archiv einsehen.</p>
+            <p class="mb-0"><strong>Freelancer</strong> arbeiten mit eigenen und ausdrücklich freigegebenen Cases.</p>
+            <?php if ($config): ?>
+                <hr><p>Die Freigabe zur Anmeldung erteilst du im Produktionsportal. Neue Portal-Konten starten als Freelancer.</p>
+                <?php if ($config['enabled']): ?>
+                    <p class="small text-body-secondary">Die Liste aktualisiert sich automatisch. Während du Konten bearbeitest, bleiben deine Eingaben erhalten.</p>
+                <?php endif ?>
+                <form method="post"><?php csrf('sync') ?><button class="btn btn-outline-secondary"><?= icon('arrow-repeat') ?> Freigaben abgleichen</button></form>
+            <?php endif ?>
+        </section>
+
+        <section class="card card-body"><h2 class="h5">Lokaler Zugang</h2><details>
+            <summary class="h5 mb-0">Lokales Konto anlegen</summary>
+            <form method="post" class="row g-3 mt-1"><?php csrf('add_user') ?>
+                <label class="col-sm-6">Name<input class="form-control" required name="name" maxlength="120"></label>
+                <label class="col-sm-6">E-Mail<input type="email" required name="email" maxlength="190" class="form-control" autocomplete="off"></label>
+                <label class="col-sm-6">Passwort (mind. 12 Zeichen)<input type="password" name="password" class="form-control" autocomplete="new-password" required minlength="12" maxlength="72"></label>
+                <label class="col-sm-6">Rolle<select name="role" class="form-select"><?php options(ROLES, 'freelancer') ?></select></label>
+                <div><button class="btn btn-primary"><?= icon('person-plus') ?> Konto anlegen</button></div>
+            </form>
+        </details></section>
+
     </div>
 <?php }
 
@@ -204,12 +206,14 @@ function systemView(PDO $db, array $brand, array $config): void {
 <?php }
 
 function profileView(array $user, array $config, PDO $db): void { ?>
+<div class="suite-profile">
     <h1 class="h3 mb-4">Mein Profil</h1>
     <section class="card card-body">
-        <h2 class="h5"><?= esc($user['name']) ?></h2>
+        <div class="d-flex align-items-center gap-3 mb-3"><?php if($user['avatar']): ?><img class="avatar" width="64" height="64" src="<?= esc(imageUrl('avatar')) ?>" alt=""><?php else: ?><span class="avatar" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($user['name'],0,1))) ?></span><?php endif ?><div><h2 class="h5"><?= esc($user['name']) ?></h2>
         <p><?= esc($user['email'] ?? $user['username']) ?> · <?= esc(ROLES[$user['role']]) ?></p>
-        <?php if ($user['issuer'] !== null): ?>
-            <a href="<?= esc($config['issuer']) ?>" class="align-self-start" target="_blank" rel="noopener noreferrer">Profil im Produktionsportal verwalten <?= icon('box-arrow-up-right') ?></a>
+        </div></div>
+        <?php if ($user['issuer'] !== null): ?><p class="small text-body-secondary">Name, Profilbild und Passwort werden zentral im Produktionsportal verwaltet.</p>
+            <a href="<?= esc($config['issuer']) ?>" class="btn btn-outline-primary align-self-start" target="_blank" rel="noopener noreferrer">Profil im Produktionsportal verwalten <?= icon('box-arrow-up-right') ?></a>
         <?php else: ?>
             <form method="post" enctype="multipart/form-data" class="vstack gap-3"><?php csrf('profile') ?>
                 <label>Name<input class="form-control" name="name" maxlength="120" required value="<?= esc($user['name']) ?>"></label><label>Lokaler Benutzername (optional)<input class="form-control" name="local_username" maxlength="64" autocomplete="username" value="<?= esc(PortalLocalLogin\username($db, (int)$user['id'])) ?>"><span class="form-text">3–64 Zeichen (a–z, 0–9, Punkt, Bindestrich, Unterstrich). Die Anmeldung per E-Mail bleibt möglich.</span></label>
@@ -226,6 +230,7 @@ function profileView(array $user, array $config, PDO $db): void { ?>
             </form>
         <?php endif ?>
     </section>
+</div>
 <?php }
 
 function sharingView(PDO $db, array $case, array $grants): void {
