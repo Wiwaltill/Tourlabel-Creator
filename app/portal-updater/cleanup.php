@@ -12,15 +12,27 @@ final class Cleanup
     private static bool $notesLoaded=false;
     private static bool $notesChanged=false;
 
+    public const WORK_INTERVAL=15;
+    public const PROBE_INTERVAL=60;
+
     public static function register(array $config): void
     {
-        if(PHP_SAPI==='cli' || ($_SERVER['REQUEST_METHOD']??'')!=='GET' || !is_string($config['state']??null) || !str_starts_with($config['state'],'/'))return;
-        // The cheap deadline check avoids inspecting the program tree on ordinary requests.
-        $deadline=rtrim($config['state']??'','/').'/cleanup/next-run';
-        $manifest=$config['manifest']??__DIR__.'/program-files.php';
-        $stamp=self::stamp($manifest);
-        if(is_link($deadline)||is_link(dirname($deadline))||is_link(dirname(dirname($deadline)))||(@filemtime(dirname($deadline).'/last-run')?:0)>time()-5)return;
-        if((@filemtime($deadline)?:0)>time()&&self::observed(dirname($deadline).'/observed-manifest')===$stamp)return;
+        if(PHP_SAPI==='cli'||($_SERVER['REQUEST_METHOD']??'')!=='GET'||!is_string($config['state']??null)||!str_starts_with($config['state'],'/'))return;
+        // Heartbeats, API responses and background fetches must not schedule filesystem work.
+        if(isset($_SERVER['HTTP_X_PORTAL_SESSION_CHECK'])||isset($_SERVER['HTTP_X_REQUESTED_WITH'])||isset($_SERVER['HTTP_X_DIRECTORY_REFRESH'])||isset($_SERVER['HTTP_X_RIDER_SESSION'])||isset($_GET['api'])||str_contains($_SERVER['HTTP_ACCEPT']??'','application/json'))return;
+        $directory=rtrim($config['state'],'/').'/cleanup';$probe=$directory.'/probe-after';
+        if(is_link($probe)||is_link($directory)||is_link(dirname($directory))||(@filemtime($probe)?:0)>time())return;
+        $manifest=$config['manifest']??__DIR__.'/program-files.php';$stamp=self::stamp($manifest);
+        if(in_array($stamp,['missing','unreadable'],true))return;
+        $deadline=$directory.'/next-run';
+        if(is_link($deadline))return;
+        if((@filemtime($deadline)?:0)>time()&&self::observed($directory.'/observed-manifest')===$stamp){
+            // One small probe per minute; no tree scan or progress rewrite while idle.
+            $root=realpath($config['root']??'');$parent=realpath(dirname($config['state']));$web=realpath($config['webroot']??'');$actual=realpath($_SERVER['DOCUMENT_ROOT']??'');
+            $state=$parent?$parent.'/'.basename($config['state']):'';
+            if(!$root||!$web||!str_starts_with($state,$root.'/')||$state===$web||str_starts_with($state,$web.'/')||($actual&&($state===$actual||str_starts_with($state,$actual.'/'))))return;
+            if(is_dir($directory)&&!is_link($probe)){@touch($probe,time()+self::PROBE_INTERVAL);@chmod($probe,0600);}return;
+        }
         register_shutdown_function(static function()use($config):void{
             if(session_status()===PHP_SESSION_ACTIVE)@session_write_close();
             if(function_exists('fastcgi_finish_request'))@fastcgi_finish_request();
@@ -160,6 +172,9 @@ final class Cleanup
             $state=$parent.'/'.basename($state);
             $actual=realpath($_SERVER['DOCUMENT_ROOT']??'');
             if($state===$web||str_starts_with($state,$web.'/')||($actual&&($state===$actual||str_starts_with($state,$actual.'/'))))return ['phase'=>'disabled'];
+            if(!str_starts_with($state,$root.'/'))return ['phase'=>'disabled'];
+            $manifestFile=$config['manifest']??__DIR__.'/program-files.php';$stamp=self::stamp($manifestFile);
+            if(in_array($stamp,['missing','unreadable'],true))return ['phase'=>'awaiting_manifest'];
             if(!is_dir($state)&&!@mkdir($state,0700))return ['phase'=>'disabled'];
             if(realpath($state)!==$state||!is_writable($state))return ['phase'=>'disabled'];
             $stateDir=$state.'/cleanup';
@@ -178,24 +193,24 @@ final class Cleanup
             $lock=@fopen($state.'/update.lock','c');
             if(!$lock||!@flock($lock,LOCK_EX|LOCK_NB))return ['phase'=>'busy'];
             if(is_link($stateDir.'/next-run'))return ['phase'=>'disabled'];
-            $manifestFile=$config['manifest']??__DIR__.'/program-files.php';$stamp=self::stamp($manifestFile);
-            if((@filemtime($stateDir.'/last-run')?:0)>$now-5)return ['phase'=>'throttled'];
+            if((@filemtime($stateDir.'/last-run')?:0)>$now-self::WORK_INTERVAL)return ['phase'=>'throttled'];
             if((@filemtime($stateDir.'/next-run')?:0)>$now&&self::observed($stateDir.'/observed-manifest')===$stamp)return ['phase'=>'throttled'];
-            if(is_link($stateDir.'/last-run')||is_link($stateDir.'/observed-manifest'))return ['phase'=>'disabled'];
+            if(is_link($stateDir.'/last-run')||is_link($stateDir.'/observed-manifest')||is_link($stateDir.'/probe-after'))return ['phase'=>'disabled'];
+            @touch($stateDir.'/probe-after',$now+self::WORK_INTERVAL);@chmod($stateDir.'/probe-after',0600);
             @touch($stateDir.'/last-run',$now);@chmod($stateDir.'/last-run',0600);
             @file_put_contents($stateDir.'/observed-manifest',$stamp);@chmod($stateDir.'/observed-manifest',0600);
             $manifest=self::decode($manifestFile);$generation=$manifest['generation'];
             $extra=$config['protected_roots']??[];$extra[]=$state;
             $progress=self::read($stateDir.'/progress.json');
             if(($progress['generation']??null)!==$generation)$progress=['generation'=>$generation,'phase'=>'verify','round'=>0,'index'=>0,'fingerprints'=>[],'slot'=>[]];
-            $phase=$progress['phase'];$deadline=microtime(true)+($limits['seconds']??0.025);$batch=$limits['chunks']??32;$work=0;
+            $phase=$progress['phase'];$deadline=microtime(true)+($limits['seconds']??0.010);$batch=$limits['chunks']??8;$work=0;
             $paths=array_keys($manifest['files']);$count=count($paths);
             if($phase==='quiet'){
                 if($now<($progress['quiet_until']??PHP_INT_MAX))return $progress;
                 $progress['phase']='verify';$progress['round']=1;$progress['index']=0;$progress['slot']=[];$phase='verify';
             }
-            if($phase==='done'&&$now>=($progress['rescan_at']??0)){
-                $progress=['generation'=>$generation,'phase'=>'verify','round'=>0,'index'=>0,'fingerprints'=>[],'slot'=>[]];$phase='verify';
+            if($phase==='done'){
+                @touch($stateDir.'/next-run',$now+31536000);return $progress;
             }
             if($phase==='verify'){
                 while($progress['index']<$count&&$work++<$batch&&microtime(true)<$deadline){
@@ -264,10 +279,10 @@ final class Cleanup
                         if(!isset($manifest['files'][$relative])&&!isset($knownDirs[$relative]))self::note($stateDir,$relative,is_dir($path)?'unknown_directory':'unknown_file');
                     }}finally{closedir($handle);}
                 }
-                if($progress['index']===count($dirs)){$progress=['generation'=>$generation,'phase'=>'done','rescan_at'=>$now+21600];}
+                if($progress['index']===count($dirs)){$progress=['generation'=>$generation,'phase'=>'done'];}
             }
             self::save($stateDir.'/progress.json',$progress);
-            $next=$progress['phase']==='quiet'?$progress['quiet_until']:($progress['phase']==='done'?$progress['rescan_at']:max($now+5,$progress['retire_after']??0));
+            $next=$progress['phase']==='quiet'?$progress['quiet_until']:($progress['phase']==='done'?$now+31536000:max($now+self::WORK_INTERVAL,$progress['retire_after']??0));
             @touch($stateDir.'/next-run',$next);@chmod($stateDir.'/next-run',0600);
             return $progress;
         }catch(\Throwable $e){

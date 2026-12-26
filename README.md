@@ -164,3 +164,5 @@ Nach einem vollständig übertragenen und zweimal geprüften Programmstand läuf
 ## Geführte Portal-Einrichtung
 
 Unter **Portal verbinden – Schritt für Schritt** genügt die Portal-Adresse. Ein Portaladministrator bestätigt im neuen Tab die Verbindung und bei einem neuen Dienst die persönlichen Freigaben. Danach die Verbindung im Tool übernehmen, Kontozuordnungen und Adminrechte prüfen und SSO ausdrücklich aktivieren. Vorhandene Kopplungen, Dienst-IDs und Freigaben bleiben erhalten; die manuelle Einrichtung bleibt verfügbar. [Gemeinsamer Ablauf und Integrationsvertrag](https://github.com/Wiwaltill/sso/blob/main/integrations/guided-pairing.md).
+
+Für Updater-Backups und Hintergrundbereinigung gelten die [gemeinsamen privaten Speicher- und Performance-Regeln](https://github.com/Wiwaltill/sso/blob/main/integrations/background-cleanup.md#privater-speicher-und-verzögerte-anlage). Lesende Zugriffe legen keine Backup-Ordner an; abgeschlossene unveränderte Programmstände werden nicht periodisch vollständig geprüft. Vorhandene Altarchive werden nicht automatisch verschoben oder gelöscht.
