@@ -43,7 +43,8 @@ if ($page === 'install') {
 }
 if ($action === 'logout') {
     clearLogin();
-    redirect('index.php?page=login&local=1', 'Du bist abgemeldet.');
+    $_SESSION['portal_signed_out']=true;
+    redirect('index.php?page=login');
 }
 
 try {
@@ -58,6 +59,7 @@ try {
         if (empty($config['enabled']) || !secureRequest()) {
             throw new DomainException('Die Portalanmeldung ist nicht aktiv oder HTTPS fehlt.');
         }
+        if(!$post)unset($_SESSION['portal_signed_out']);
         $client = portalClient($config);
         if (!$post) {
             redirect($client->begin(setting($db,'base').'/portal-login'));
@@ -74,7 +76,7 @@ try {
             localLogin($db, value($_POST, 'email'), rawPost('password'));
             redirect();
         }
-        if (!empty($config['enabled']) && !isset($_SESSION['flash'])) {
+        if (!empty($config['enabled']) && empty($_SESSION['portal_signed_out']) && !isset($_SESSION['flash'])) {
             $_SESSION['portal_return_to']=PortalSuiteSaml\SamlSp::returnTarget($_SERVER['REQUEST_URI']??null,'index.php');
             redirect('portal-login.php');
         }

@@ -318,6 +318,9 @@ def exercise_portal_notice(base, root):
     # Simulate the web server's HTTPS flag only in the temporary site's test entry point.
     (root / 'public' / 'notify-test.php').write_text(
         "<?php $_SERVER['HTTPS'] = 'on'; require __DIR__ . '/portal-sync.php';")
+    signed_out = Client(base)
+    signed_out.request()
+    signed_out.request(action='logout')
     issuer, client, token = 'https://portal.example.org/', 'a' * 64, 'b' * 64
     event = dict(issuer=issuer, client_id=client, event='c' * 64)
     portal = dict(issuer=issuer, client_id=client, enabled=True, revision='test')
@@ -325,6 +328,9 @@ def exercise_portal_notice(base, root):
     db = sqlite3.connect(root / 'storage' / 'tourlabels.sqlite', isolation_level=None)
     db.executemany('INSERT INTO settings(key,value) VALUES (?,?)',
                    [('portal', json.dumps(portal)), ('portal_notify', json.dumps(subscription))])
+    logout_page = signed_out.request('index.php?page=login')
+    assert 'Erneut anmelden' in logout_page and 'Überall abmelden' in logout_page and 'page=logout' in logout_page
+    assert 'name="password"' not in logout_page
     members = db.execute('SELECT id,role,active FROM users ORDER BY id').fetchall()
     opener = build_opener()
 

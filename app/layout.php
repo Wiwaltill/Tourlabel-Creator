@@ -202,8 +202,10 @@ function setupView(?string $error): void {
 }
 
 function loginView(array $brand, array $config): void {
+    require_once __DIR__.'/saml/AuthUi.php';
     top('Anmelden', 'login', $brand); ?>
     <div class="card card-body mx-auto my-md-5 login">
+        <?php if(!empty($config['enabled']) && !empty($_SESSION['portal_signed_out'])): PortalSuiteUi\AuthUi::logoutPanel('portal-login.php',$config['issuer']); else: ?>
         <h1 class="h3">Willkommen zurück.</h1>
         <p class="text-body-secondary mb-4">Melde dich mit deinem persönlichen Zugang an.</p>
         <?php if (!empty($config['enabled'])): ?>
@@ -214,6 +216,7 @@ function loginView(array $brand, array $config): void {
             <label>Passwort<input type="password" class="form-control" name="password" required autocomplete="current-password"></label>
             <button class="btn <?= !empty($config['enabled']) ? 'btn-outline-secondary' : 'btn-primary' ?>">Anmelden</button>
         </form><?php endif ?>
+        <?php endif ?>
     </div>
     <?php bottom();
 }
