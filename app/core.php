@@ -13,6 +13,11 @@ const DEFAULT_BRAND = [
 const DB_FILE = __DIR__ . '/../storage/tourlabels.sqlite';
 require_once __DIR__.'/portal-updater/maintenance.php';
 PortalSuiteUpdater\maintenance(dirname(DB_FILE).'/.portal-updater', in_array($_GET['page']??'', ['updates','login','portal-login'], true) || ($_POST['action']??'')==='login' || isset($_GET['local']), 'index.php?page=updates');
+if(PHP_SAPI!=='cli' && is_file(__DIR__.'/portal-updater'.'/cleanup.php') && is_file(__DIR__.'/portal-updater'.'/program-files.php'))try{
+    require_once __DIR__.'/portal-updater'.'/cleanup.php';
+    \PortalSuiteMaintenance\Cleanup::register(['root'=>dirname(__DIR__),'webroot'=>dirname(__DIR__).'/public','state'=>dirname(DB_FILE).'/.portal-updater','protected_roots'=>[]]);
+}catch(\Throwable $ignored){}
+
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 function esc(string|int $text): string
