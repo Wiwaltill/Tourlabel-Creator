@@ -51,7 +51,9 @@ try {
     $db = dbOpen();
     Cases::upgrade($db);
     $config = setting($db, 'portal', []);
+    if(($_SERVER['HTTP_X_PORTAL_SESSION_CHECK']??'')==='1')$_SESSION['checked']=0;
     $user = currentUser($db, $config);
+    if(($_SERVER['HTTP_X_PORTAL_SESSION_CHECK']??'')==='1'){header('Cache-Control: no-store');header('Content-Type: application/json');echo json_encode(['active'=>$user!==null,'sso'=>$user!==null&&$user['issuer']!==null]);exit;}
     if ($page === 'image') {
         deliverImage($db, $user, branding($db), value($_GET, 'key'));
     }

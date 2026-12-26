@@ -245,7 +245,7 @@ function currentUser(PDO $db, array $config, ?Portal $client = null): ?array
             $_SESSION['grant_event'] = $event;
         } catch (Throwable) {
             clearLogin();
-            $_SESSION['flash'] = ['Portalzugriff nicht bestätigt. Bitte melde dich erneut an.', 'warning'];
+            $_SESSION['portal_signed_out']=true;$_SESSION['flash'] = ['Portalzugriff nicht bestätigt. Bitte melde dich erneut an.', 'warning'];
             return null;
         }
     }

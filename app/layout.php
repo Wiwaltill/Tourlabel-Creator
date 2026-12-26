@@ -78,7 +78,7 @@ function top(string $title, string $page, array $brand = DEFAULT_BRAND, ?array $
     ?>
 <!doctype html>
 <html lang="de" data-theme-default="<?= esc($brand['theme']) ?>">
-<head><link rel="stylesheet" href="assets/suite-ui.css?v=<?= filemtime(__DIR__.'/../public/assets/suite-ui.css') ?>"><script src="assets/suite-ui.js?v=<?= filemtime(__DIR__.'/../public/assets/suite-ui.js') ?>" defer></script><link rel="stylesheet" href="assets/password-visibility.css?v=2"><script src="assets/password-visibility.js?v=2" defer></script>
+<head><?php if($user&&$user['issuer']!==null&&!empty($config['enabled'])): ?><meta name="portal-session-watch" content="1"><script src="assets/session-watch.js?v=<?= filemtime(__DIR__.'/../public/assets/session-watch.js') ?>" defer></script><?php endif ?><link rel="stylesheet" href="assets/suite-ui.css?v=<?= filemtime(__DIR__.'/../public/assets/suite-ui.css') ?>"><script src="assets/suite-ui.js?v=<?= filemtime(__DIR__.'/../public/assets/suite-ui.js') ?>" defer></script><link rel="stylesheet" href="assets/password-visibility.css?v=2"><script src="assets/password-visibility.js?v=2" defer></script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= esc($documentTitle) ?></title>
