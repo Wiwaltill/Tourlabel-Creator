@@ -83,6 +83,7 @@ try {
         loginView(branding($db), $config);
         exit;
     }
+    if($page==='system')require __DIR__.'/../app/portal-pairing-adapter.php';
     $cases = new Cases($db, $user);
     if ($post && $page !== 'updates') {
         handlePost($db, $cases, $user, $config, $action);

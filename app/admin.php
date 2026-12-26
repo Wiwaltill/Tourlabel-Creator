@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/portal-pairing/Wizard.php';
+
 
 function teamView(PDO $db, array $config, int $current): void {
     $members = $db->query('SELECT id,name,email,username,issuer,subject,role,active FROM users ORDER BY name COLLATE NOCASE')->fetchAll();
@@ -163,7 +165,8 @@ function systemView(PDO $db, array $brand, array $config): void {
             <h2 class="h5 mb-3"><?= icon('shield-lock') ?> Single Sign-on
                 <?php if ($config): ?><span class="badge <?= $config['enabled'] ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $config['enabled'] ? 'Aktiv' : 'Verbunden' ?></span><?php endif ?>
             </h2>
-            <p>Lege unter „System → Dienste koppeln“ im Produktionsportal einen Dienst an. Gib dort unter „Team“ die gewünschten Konten frei und übernimm anschließend die drei Kopplungswerte.</p>
+            <?php PortalSuitePairing\Wizard::render(); ?>
+            <p>Manuelle Einrichtung: Lege unter „System → Dienste koppeln“ im Produktionsportal einen Dienst an. Gib dort unter „Team“ die gewünschten Konten frei und übernimm anschließend die drei Kopplungswerte.</p>
             <?php if (!empty($config['enabled'])): ?>
                 <p class="small text-body-secondary">
                     <?= !empty(setting($db, 'portal_notify')['registered'])
