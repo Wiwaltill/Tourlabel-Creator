@@ -4,7 +4,10 @@ require_once __DIR__.'/portal-pairing/Wizard.php';
 
 
 function teamView(PDO $db, array $config, int $current): void {
-    $members = $db->query('SELECT id,name,email,username,issuer,subject,role,active FROM users ORDER BY name COLLATE NOCASE')->fetchAll();
+    require_once __DIR__.'/AccountUi.php';
+    $enabled=!empty($config['enabled']);
+    $query=$db->prepare('SELECT id,name,email,username,issuer,subject,role,active FROM users WHERE (CAST(? AS INTEGER)=0 OR issuer=?) ORDER BY name COLLATE NOCASE');
+    $query->execute([(int)$enabled,$config['issuer']??'']);$members=$query->fetchAll();
     $granted = setting($db, 'granted', []); ?>
     <h1 class="h3 mb-4">Team</h1>
     <div class="vstack gap-3 suite-team">
@@ -13,19 +16,11 @@ function teamView(PDO $db, array $config, int $current): void {
             <?php foreach ($members as $member):
                 $sso = $member['issuer'] !== null;
                 $grantedHere = $sso && $config && $config['issuer'] === $member['issuer'] && in_array($member['subject'], $granted, true); ?>
-                <form method="post" class="border-top py-2 suite-account-row" data-suite-account-form><?php csrf('update_user') ?>
+                <form method="post" class="border-top py-2 suite-account-row"><?php csrf('update_user') ?>
                     <input type="hidden" name="id" value="<?= $member['id'] ?>">
-                    <div class="d-flex flex-wrap gap-3 align-items-center">
-                        <div class="me-auto text-break">
-                            <strong><?= esc($member['name']) ?></strong><?= $current === $member['id'] ? ' (Du)' : '' ?>
-                            <div class="text-body-secondary small"><?= $sso ? 'SSO · ' : '' ?><?= esc($member['email'] ?? $member['username']) ?>
-                                <?php if ($sso && !$grantedHere): ?><span class="badge text-bg-secondary">Ohne Portalfreigabe</span><?php endif ?>
-                            </div>
-                        </div>
-                        <label><span class="visually-hidden">Rolle für <?= esc($member['name']) ?></span><select name="role" class="form-select"><?php options(ROLES, $member['role']) ?></select></label>
-                        <label class="form-check mb-0"><input type="checkbox" class="form-check-input" name="active" <?= $member['active'] ? 'checked' : '' ?>> Aktiv</label>
-                        <button class="btn btn-outline-secondary"><?= icon('check-lg') ?> Speichern</button>
-                    </div>
+                    <?php PortalSuiteUi\AccountUi::row(['name'=>$member['name'],'username'=>$member['username']??'','email'=>$member['email']??'','self'=>(int)$current===(int)$member['id']],static function()use($member,$current){
+                        PortalSuiteUi\AccountUi::controls(['name'=>$member['name'],'roles'=>ROLES,'role'=>$member['role'],'active'=>(bool)$member['active'],'disabled'=>(int)$current===(int)$member['id']]);
+                    }); ?>
                     <?php if (!$sso): ?>
                         <details class="mt-2"><summary class="small text-body-secondary">Passwort zurücksetzen</summary>
                             <label class="mt-2">Neues Passwort (mind. 12 Zeichen)<input type="password" class="form-control" name="password" minlength="12" maxlength="72" autocomplete="new-password"></label>
@@ -48,6 +43,7 @@ function teamView(PDO $db, array $config, int $current): void {
             <?php endif ?>
         </section>
 
+        <?php if(!$enabled): ?>
         <section class="card card-body"><h2 class="h5">Lokaler Zugang</h2><details>
             <summary class="h5 mb-0">Lokales Konto anlegen</summary>
             <form method="post" class="row g-3 mt-1"><?php csrf('add_user') ?>
@@ -58,6 +54,7 @@ function teamView(PDO $db, array $config, int $current): void {
                 <div><button class="btn btn-primary"><?= icon('person-plus') ?> Konto anlegen</button></div>
             </form>
         </details></section>
+        <?php endif ?>
 
     </div>
 <?php }
@@ -205,13 +202,14 @@ function systemView(PDO $db, array $brand, array $config): void {
     </div>
 <?php }
 
-function profileView(array $user, array $config, PDO $db): void { ?>
+function profileView(array $user, array $config, PDO $db): void {
+    require_once __DIR__.'/AccountUi.php';
+    if($user['issuer']!==null){
+        PortalSuiteUi\AccountUi::profile(['name'=>$user['name'],'username'=>$user['username']??'','email'=>$_SESSION['portal_profile']['email']??$user['email']??'','avatar'=>$user['avatar']?imageUrl('avatar'):'','role'=>ROLES[$user['role']],'sso'=>true],$config['issuer']??null);return;
+    } ?>
 <div class="suite-profile">
-    <h1 class="h3 mb-4">Mein Profil</h1>
-    <section class="card card-body">
-        <div class="d-flex align-items-center gap-3 mb-3"><?php if($user['avatar']): ?><img class="avatar" width="64" height="64" src="<?= esc(imageUrl('avatar')) ?>" alt=""><?php else: ?><span class="avatar" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($user['name'],0,1))) ?></span><?php endif ?><div><h2 class="h5"><?= esc($user['name']) ?></h2>
-        <p><?= esc($user['email'] ?? $user['username']) ?> · <?= esc(ROLES[$user['role']]) ?></p>
-        </div></div>
+    <?php PortalSuiteUi\AccountUi::profileHeader(['name'=>$user['name'],'username'=>PortalLocalLogin\username($db,(int)$user['id']),'email'=>$user['email']??'','avatar'=>$user['avatar']?imageUrl('avatar'):'','role'=>ROLES[$user['role']],'sso'=>false]); ?>
+    <section class="card card-body suite-profile-card"><h2 class="h5">Kontoverwaltung</h2>
         <?php if ($user['issuer'] !== null): ?><p class="small text-body-secondary">Name, Profilbild und Passwort werden zentral im Produktionsportal verwaltet.</p>
             <a href="<?= esc($config['issuer']) ?>" class="btn btn-outline-primary align-self-start" target="_blank" rel="noopener noreferrer">Profil im Produktionsportal verwalten <?= icon('box-arrow-up-right') ?></a>
         <?php else: ?>

@@ -22,6 +22,7 @@ function passwordForStorage(#[SensitiveParameter] string $password): string
 
 function addLocalUser(PDO $db, string $name, string $email, #[SensitiveParameter] string $password, string $role): void
 {
+    if(!empty(setting($db,'portal',[])['enabled']))throw new DomainException('Lokale Konten können bei aktivem SSO nicht angelegt werden.');
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
         throw new DomainException('Bitte gib eine gültige E-Mail-Adresse ein.');
     }
@@ -38,6 +39,8 @@ function updateAccount(PDO $db, int $id, string $role, bool $active, #[Sensitive
     if (!$user) {
         throw new DomainException('Konto nicht gefunden.');
     }
+    $config=setting($db,'portal',[]);
+    if(!empty($config['enabled']) && ($user['issuer']!==$config['issuer'] || $password!==''))throw new DomainException('Lokale Konten sind bei aktivem SSO gesperrt.');
     $hash = $user['password_hash'];
     if ($password !== '') {
         if (!$hash) {
@@ -45,13 +48,13 @@ function updateAccount(PDO $db, int $id, string $role, bool $active, #[Sensitive
         }
         $hash = passwordForStorage($password);
     }
-    // The local fallback must still work even if the portal is unavailable.
+    // Preserve an administrator who can authenticate in the selected mode.
     $stmt = query($db, "UPDATE users SET role=?,active=?,password_hash=?,revision=revision+1
         WHERE id=? AND ((?='admin' AND CAST(? AS INTEGER)=1) OR EXISTS (
-            SELECT 1 FROM users WHERE id<>? AND active=1 AND role='admin' AND password_hash IS NOT NULL))",
-        [checkRole($role), (int)$active, $hash, $id, $role, (int)$active, $id]);
+            SELECT 1 FROM users WHERE id<>? AND active=1 AND role='admin' AND (CASE WHEN CAST(? AS INTEGER)=1 THEN issuer=? ELSE password_hash IS NOT NULL END)))",
+        [checkRole($role), (int)$active, $hash, $id, $role, (int)$active, $id, (int)!empty($config['enabled']),$config['issuer']??'']);
     if (!$stmt->rowCount()) {
-        throw new DomainException('Mindestens ein aktiver lokaler Admin muss erhalten bleiben.');
+        throw new DomainException('Mindestens ein erreichbarer aktiver Admin muss erhalten bleiben.');
     }
 }
 
@@ -92,7 +95,7 @@ function localLogin(PDO $db, string $email, #[SensitiveParameter] string $passwo
 
 function changeProfile(PDO $db, array $user): void
 {
-    if (!$user['password_hash']) {
+    if (!$user['password_hash'] || $user['issuer']!==null || !empty(setting($db,'portal',[])['enabled'])) {
         throw new DomainException('Dein Profil wird im Produktionsportal verwaltet.');
     }
     $name = shortText(value($_POST, 'name'), 'Name');
@@ -209,6 +212,7 @@ function finishPortalLogin(PDO $db, array $config, array $identity): void
         'connection' => $config['revision'], 'ticket' => $identity['services_ticket'],
         'ticket_end' => $identity['services_expires'],
     ]);
+    $_SESSION['portal_profile']=['email'=>is_string($identity['email']??null)?mb_substr($identity['email'],0,254):''];
     $_SESSION['portal_return_to']=$returnTo;
 }
 

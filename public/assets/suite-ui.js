@@ -202,37 +202,3 @@
     window.PortalUI={busy,morph,menu,focusDialog,confirm};
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
-
-;(() => {
-    function accountDialogs() {
-        document.querySelectorAll('form[data-suite-account-form]').forEach(form => {
-            if(form.dataset.suiteEnhanced && form.closest('dialog'))return;
-            form.dataset.suiteEnhanced = '1';
-            const heading = form.querySelector('strong');
-            const name = heading?.textContent.trim() || form.dataset.suiteName || 'Konto';
-            const identity = heading?.nextElementSibling?.textContent.trim() || '';
-            const shell = document.createElement('div'); shell.className = 'suite-account-row d-flex flex-wrap align-items-center gap-2 border-top';
-            const text = document.createElement('div'); text.className = 'me-auto text-break';
-            const title = document.createElement('strong'); title.textContent = name;
-            const subtitle = document.createElement('div'); subtitle.className = 'small text-body-secondary';
-            const role = form.querySelector('select[name=role]'); subtitle.textContent = [identity, role?.selectedOptions[0]?.textContent.trim()].filter(Boolean).join(' · ');
-            text.append(title, subtitle);
-            const dialog = document.createElement('dialog'); dialog.className = 'suite-account-dialog shadow'; dialog.setAttribute('aria-label', 'Konto bearbeiten: ' + name);
-            const top = document.createElement('div'); top.className = 'd-flex justify-content-between align-items-center border-bottom pb-3 mb-3 gap-3';
-            const label = document.createElement('h2'); label.className = 'h5 mb-0'; label.textContent = 'Konto bearbeiten';
-            const close = document.createElement('button'); close.type = 'button'; close.className = 'btn-close'; close.setAttribute('aria-label', 'Schließen'); close.addEventListener('click', () => dialog.close());
-            top.append(label, close);
-            const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-sm btn-outline-primary'; button.textContent = 'Bearbeiten';
-            button.setAttribute('aria-haspopup', 'dialog'); button.addEventListener('click', () => { dialog.showModal(); (dialog.querySelector('select:not(:disabled),input:not([type=hidden]):not(:disabled)') || close).focus(); });
-            dialog.addEventListener('close', () => { if(button.isConnected)button.focus({preventScroll:true}); });
-            form.before(shell); shell.append(text, button, dialog); dialog.append(top,form);
-            form.classList.remove('border-top');form.classList.add('vstack','gap-3');
-        });
-    }
-    function ready() {
-        accountDialogs();
-        let scheduled=false;
-        new MutationObserver(() => { if(scheduled)return; scheduled=true;queueMicrotask(() => {scheduled=false;accountDialogs();}); }).observe(document.body,{childList:true,subtree:true});
-    }
-    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
-})();
