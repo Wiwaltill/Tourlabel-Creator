@@ -142,6 +142,11 @@ final class Portal
             if (!self::validText($row['name'] ?? null, 150) || !is_string($row['url'] ?? null)) {
                 continue;
             }
+            if (array_key_exists('launch_url', $row)) {
+                $prefix=$this->issuer.(str_contains($this->issuer,'?')?'&':'?').'launch=';
+                if (!is_string($row['launch_url']) || !preg_match('/\A'.preg_quote($prefix,'/').'(?:client|link|sso)%3A[a-zA-Z0-9_-]{1,128}\z/',$row['launch_url'])) continue;
+                $row['url']=$row['launch_url'];
+            }
             if (!self::isHttps($row['url'])) {
                 continue;
             }

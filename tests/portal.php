@@ -105,6 +105,14 @@ rejects(fn() => $portal->exchange('', ''));
 $links = $portal->services('42', $ticket);
 check(count($links) === 2 && $links[0]['icon'] === 'cloud-fill' && $links[1]['icon'] === 'globe', 'Unsafe link or icon');
 check(end($calls)[1] === ['client_id' => $client, 'sub' => '42', 'ticket' => $ticket], 'Wrong service ticket');
+$launchPrefix=$issuer.(str_contains($issuer,'?')?'&':'?').'launch=';
+$responses['v1/services']['services']=[['name'=>'Tool','url'=>'https://tool.example.org/admin','launch_url'=>$launchPrefix.'client%3Aexample']];
+check($portal->services('42',$ticket)[0]['url']===$launchPrefix.'client%3Aexample','Service menu uses portal transition with tenant query');
+foreach (['https://other.example.org/?launch=client%3Aexample',$launchPrefix.'client%3Aexample&url=https://other.example.org/',$launchPrefix.'client%3Aexample#fragment',$launchPrefix.'client%3Aexample/extra',[],null] as $unsafeLaunch){
+    $responses['v1/services']['services'][0]['launch_url']=$unsafeLaunch;
+    check($portal->services('42',$ticket)===[],'Untrusted launch endpoint rejected');
+}
+$responses=$original;
 rejects(fn() => $portal->services('42', '1.' . str_repeat('d', 64)), 403);
 check($portal->avatar('42', $ticket) === $image, 'Avatar mismatch');
 rejects(fn() => $portal->avatar('43', $ticket));
